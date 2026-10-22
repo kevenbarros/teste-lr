@@ -116,6 +116,7 @@
   text-align: right;
 }
 .sons-refresh {
+  margin-top: 0.6rem;
   padding: 0.55rem 1rem;
   border: 1px solid #2b313d;
   border-radius: 8px;
@@ -220,8 +221,9 @@
   box-shadow: 0 0 0 1px #2e9e54 inset;
 }
 
-/* Card de som: botão de tocar + slider de volume do próprio som */
+/* Card de som: botão de tocar + lápis p/ renomear + slider de volume do som */
 .sons-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   border: 1px solid #2b313d;
@@ -239,7 +241,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 0.15rem;
-  padding: 1rem 1rem 0.75rem;
+  padding: 1rem 2.4rem 0.75rem 1rem; /* espaço à direita para o lápis */
   border: 0;
   background: transparent;
   color: #dfe4ea;
@@ -249,6 +251,69 @@
 }
 .sons-play:hover { filter: brightness(1.15); }
 .sons-play:active { transform: scale(0.98); }
+
+/* Lápis de renomear, no canto do card */
+.sons-rename {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #7c8695;
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.sons-rename:hover { background: #262c37; color: #dfe4ea; }
+
+/* Edição do nome, no lugar do botão de tocar */
+.sons-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.85rem 0.85rem 0.7rem;
+}
+.sons-edit-input {
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #3b4252;
+  border-radius: 6px;
+  background: #12151b;
+  color: #dfe4ea;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.sons-edit-input:focus { outline: none; border-color: #2e9e54; }
+.sons-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.sons-edit-row .sons-btn-file {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sons-edit-ok,
+.sons-edit-cancel {
+  padding: 0.3rem 0.6rem;
+  border: 0;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sons-edit-ok { background: #2e9e54; }
+.sons-edit-cancel { background: #3b4252; }
+.sons-edit-ok:hover,
+.sons-edit-cancel:hover { filter: brightness(1.15); }
 .sons-svol {
   display: flex;
   align-items: center;
@@ -257,6 +322,31 @@
   border-top: 1px solid #232935;
 }
 .sons-svol input[type="range"] { flex: 1; accent-color: #c79a2b; }
+
+/* % do som digitável, ao lado do slider */
+.sons-svol-num {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  color: #9aa4b2;
+  font-size: 0.85rem;
+}
+.sons-svol-input {
+  width: 3.1rem;
+  padding: 0.2rem 0.3rem;
+  border: 1px solid #3b4252;
+  border-radius: 6px;
+  background: #12151b;
+  color: #dfe4ea;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: right;
+  -moz-appearance: textfield;
+}
+.sons-svol-input::-webkit-outer-spin-button,
+.sons-svol-input::-webkit-inner-spin-button { margin-left: 0.1rem; }
+.sons-svol-input:focus { outline: none; border-color: #c79a2b; }
+.sons-svol-sign { color: #7c8695; }
 .sons-btn-icon { font-size: 1.3rem; color: #7fe0a0; }
 .sons-btn-name { font-weight: 600; font-size: 1.05rem; }
 .sons-btn-file { color: #7c8695; font-size: 0.72rem; }

@@ -10,23 +10,33 @@
 //   - volume POR SOM    → ganho do stream (AudioFileReader.Volume), -Gain no ps1
 //  Volume que se ouve ≈ (volume da caixa) × (volume do som).
 //
-//  API:
-//    listSounds()                       → nomes de arquivos disponíveis
+//  Dois CANAIS independentes, cada um com suas próprias caixas e sua própria
+//  reprodução (os dois podem tocar ao mesmo tempo, em caixas diferentes):
+//   - 'main'  → "Sons na caixa" da aba Porão (e o som do "Iniciar piscar")
+//   - 'phone' → "Som no telefone" da aba Quarto
+//  Os sons são exclusivos de um canal: telefone*.mp3 só aparecem no 'phone',
+//  todo o resto só no 'main' (ver PHONE_RE).
+//
+//  API (channel omitido = 'main'):
+//    listSounds(channel)                → nomes de arquivos do canal
 //    listDevices()                      → Promise<string[]> saídas de áudio ativas
-//    play({ file, loop })               → toca em TODAS as caixas, no volume do som
-//    stop()                             → para a reprodução controlável (não o alerta)
+//    play({ file, loop, channel })      → toca nas caixas do canal, no volume do som
+//    stop(channel)                      → para a reprodução do canal (não o alerta)
 //    stopAlert()                        → para o som do "Iniciar piscar"
-//    stopAll()                          → para tudo (controlável + alerta)
-//    setVolume(v, deviceName?)          → volume da caixa AO VIVO (todas ou uma)
+//    stopAll()                          → para tudo (todos os canais + alerta)
+//    setVolume(v, deviceName?, channel) → volume da caixa AO VIVO (todas ou uma)
 //    setSoundVolume(file, v)            → volume específico de um som (persiste)
-//    setOutputs([{ name, volume }])     → define as caixas de saída (persiste)
-//    status()                           → { playing, file, loop, outputs, soundVolumes, alertPlaying }
+//    setSoundName(file, label)          → apelido do som na tela (persiste; não renomeia o arquivo)
+//    setOutputs([{name,volume}], chan)  → define as caixas do canal (persiste)
+//    status(channel)                    → { playing, file, loop, outputs, soundVolumes, alertPlaying }
 //    playAlert()                        → som do "Iniciar piscar" (alertSound), rastreável/parável
 //
 //  Config persistida em sound-config.json (gitignored):
-//    { outputs:[{name,volume}], soundVolumes:{ "arquivo": 0-100 }, alertSound }
+//    { outputs:[{name,volume}], phoneOutputs:[{name,volume}],
+//      soundVolumes:{ "arquivo": 0-100 }, soundNames:{ "arquivo": "apelido" }, alertSound }
 //  Migra formato antigo { device, volume }. Fallbacks: env ALERT_DEVICE /
 //  ALERT_VOLUME / ALERT_SOUND, depois "SoundCore 2" / 40 / trovao.mp3.
+//  phoneOutputs ausente → começa igual às caixas do 'main'.
 //
 //  Implementação: cada reprodução é UM processo PowerShell (scripts/sound-ctl.ps1
 //  + tools/NAudio.dll) que abre um WasapiOut por caixa. "Parar" = matar o processo.
@@ -43,6 +53,7 @@ const SOUNDS_DIR = join(__dirname, 'sounds');
 const CONFIG_PATH = join(__dirname, 'sound-config.json');
 
 const EXTS = new Set(['.wav', '.mp3']);
+const PHONE_RE = /^telefone/i; // sons exclusivos do canal 'phone' (telefone1..4)
 const clampVol = (v) => Math.max(0, Math.min(100, Math.round(Number(v)) || 0));
 
 function loadConfig() {
@@ -57,26 +68,44 @@ function normOutputs(raw) {
 }
 
 const cfg = loadConfig();
-let outputs = normOutputs(cfg.outputs);
-if (!outputs.length) {
+let mainOutputs = normOutputs(cfg.outputs);
+if (!mainOutputs.length) {
   // migra config antiga { device, volume } / env / padrão
-  outputs = [{
+  mainOutputs = [{
     name: cfg.device || process.env.ALERT_DEVICE || 'SoundCore 2',
     volume: clampVol(cfg.volume ?? process.env.ALERT_VOLUME ?? 40),
   }];
 }
+let phoneOutputs = normOutputs(cfg.phoneOutputs);
+if (!phoneOutputs.length) phoneOutputs = mainOutputs.map((o) => ({ ...o }));
+
+// Um canal = suas caixas + a reprodução dele. Independentes entre si.
+const channels = {
+  main: { outputs: mainOutputs, current: null },
+  phone: { outputs: phoneOutputs, current: null },
+};
+const chan = (name) => (name === 'phone' ? channels.phone : channels.main);
+
 let soundVolumes = (cfg.soundVolumes && typeof cfg.soundVolumes === 'object') ? { ...cfg.soundVolumes } : {};
+let soundNames = (cfg.soundNames && typeof cfg.soundNames === 'object') ? { ...cfg.soundNames } : {};
 let alertSound = cfg.alertSound || process.env.ALERT_SOUND || 'trovao.mp3';
 
 function saveConfig() {
   try {
-    writeFileSync(CONFIG_PATH, JSON.stringify({ outputs, soundVolumes, alertSound }, null, 2) + '\n');
+    const data = {
+      outputs: channels.main.outputs,
+      phoneOutputs: channels.phone.outputs,
+      soundVolumes,
+      soundNames,
+      alertSound,
+    };
+    writeFileSync(CONFIG_PATH, JSON.stringify(data, null, 2) + '\n');
   } catch (err) {
     console.warn('[som] não consegui salvar sound-config.json:', err.message);
   }
 }
 
-let current = null; // reprodução controlável { child, file, loop, startedAt, durationMs }
+// reprodução de cada canal: channels[x].current = { child, file, loop, startedAt, durationMs }
 let alert = null;   // som do "Iniciar piscar" { child, file, startedAt, durationMs }
 let soundDurations = {}; // arquivo → duração em ms (carregado no início)
 
@@ -88,7 +117,7 @@ function available() {
 function loadDurations() {
   if (!available()) return;
   let out = '';
-  const child = spawnCtl(['-Action', 'durations', '-Dir', SOUNDS_DIR], outputs, { stdio: ['ignore', 'pipe', 'ignore'] });
+  const child = spawnCtl(['-Action', 'durations', '-Dir', SOUNDS_DIR], undefined, { stdio: ['ignore', 'pipe', 'ignore'] });
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', (d) => { out += d; });
   child.on('exit', () => {
@@ -117,8 +146,8 @@ function gainFor(file) {
   return v == null ? 100 : clampVol(v);
 }
 
-// Spawn do ps1 mirando um conjunto de caixas (padrão: todas as configuradas).
-function spawnCtl(extraArgs, outs = outputs, opts = {}) {
+// Spawn do ps1 mirando um conjunto de caixas (padrão: as do canal 'main').
+function spawnCtl(extraArgs, outs = channels.main.outputs, opts = {}) {
   return spawn(
     'powershell',
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', PS1,
@@ -130,12 +159,12 @@ function spawnCtl(extraArgs, outs = outputs, opts = {}) {
   );
 }
 
-// Inicia a reprodução de um wav (nas caixas configuradas), já com o ganho do som,
+// Inicia a reprodução de um wav (nas caixas indicadas), já com o ganho do som,
 // e devolve um "entry" que cronometra o progresso a partir do marcador STARTED.
-function startPlayback(wav, { loop = false } = {}) {
+function startPlayback(wav, { loop = false, outs = channels.main.outputs } = {}) {
   const args = ['-Action', 'play', '-Wav', wav, '-Gain', String(gainFor(wav))];
   if (loop) args.push('-Loop');
-  const child = spawnCtl(args, outputs, { stdio: ['ignore', 'pipe', 'ignore'] });
+  const child = spawnCtl(args, outs, { stdio: ['ignore', 'pipe', 'ignore'] });
   const entry = {
     child,
     file: basename(wav),
@@ -148,9 +177,8 @@ function startPlayback(wav, { loop = false } = {}) {
   return entry;
 }
 
-// Posição/duração da reprodução ativa (controlável tem prioridade sobre o alerta).
-function progress() {
-  const active = current || alert;
+// Posição/duração de uma reprodução ativa.
+function progress(active) {
   if (!active) return { positionMs: 0, durationMs: 0 };
   const durationMs = active.durationMs || soundDurations[active.file] || 0;
   let positionMs = 0;
@@ -161,10 +189,12 @@ function progress() {
   return { positionMs, durationMs };
 }
 
-export function listSounds() {
+// Sons do canal: 'phone' → só telefone*, 'main' → todo o resto.
+export function listSounds(channel) {
+  const wantPhone = chan(channel) === channels.phone;
   try {
     return readdirSync(SOUNDS_DIR)
-      .filter((f) => EXTS.has(extname(f).toLowerCase()))
+      .filter((f) => EXTS.has(extname(f).toLowerCase()) && PHONE_RE.test(f) === wantPhone)
       .sort((a, b) => a.localeCompare(b));
   } catch {
     return [];
@@ -176,7 +206,7 @@ export function listDevices() {
   return new Promise((resolve) => {
     if (!available()) return resolve([]);
     let out = '';
-    const child = spawnCtl(['-Action', 'list'], outputs, { stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawnCtl(['-Action', 'list'], undefined, { stdio: ['ignore', 'pipe', 'ignore'] });
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (d) => { out += d; });
     child.on('exit', () => resolve(out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)));
@@ -185,24 +215,30 @@ export function listDevices() {
   });
 }
 
-export function status() {
+// Estado de um canal. O alerta do "piscar" só conta no 'main' (é lá que ele toca).
+export function status(channel) {
+  const c = chan(channel);
+  const isMain = c === channels.main;
   return {
-    playing: !!current,
-    file: current?.file || null,
-    loop: current?.loop || false,
-    outputs: outputs.map((o) => ({ ...o })),
+    channel: isMain ? 'main' : 'phone',
+    playing: !!c.current,
+    file: c.current?.file || null,
+    loop: c.current?.loop || false,
+    outputs: c.outputs.map((o) => ({ ...o })),
     soundVolumes: { ...soundVolumes },
+    soundNames: { ...soundNames },
     durations: { ...soundDurations },
-    alertPlaying: !!alert,
+    alertPlaying: isMain && !!alert,
     alertSound,
-    ...progress(), // positionMs, durationMs (da reprodução ativa)
+    ...progress(c.current || (isMain ? alert : null)), // positionMs, durationMs
   };
 }
 
-export function stop() {
-  if (current?.child) { try { current.child.kill(); } catch { /* já morreu */ } }
-  current = null;
-  return status();
+export function stop(channel) {
+  const c = chan(channel);
+  if (c.current?.child) { try { c.current.child.kill(); } catch { /* já morreu */ } }
+  c.current = null;
+  return status(channel);
 }
 
 export function stopAlert() {
@@ -211,44 +247,48 @@ export function stopAlert() {
   return status();
 }
 
+// Para tudo: os dois canais e o som do "Iniciar piscar".
 export function stopAll() {
-  stop();
+  stop('main');
+  stop('phone');
   stopAlert();
   return status();
 }
 
-export function play({ file, loop = false } = {}) {
+export function play({ file, loop = false, channel } = {}) {
   if (!available()) throw new Error('reprodução de som indisponível (requer Windows + tools/NAudio.dll)');
   const wav = resolveSound(file);
   if (!wav) throw new Error(`som "${file}" não encontrado em sounds/`);
 
-  stop(); // uma reprodução controlável por vez
+  const c = chan(channel);
+  stop(channel); // uma reprodução por canal
 
-  const entry = startPlayback(wav, { loop });
-  current = entry;
-  entry.child.on('exit', () => { if (current === entry) current = null; });
-  entry.child.on('error', (err) => { if (current === entry) current = null; console.warn('[som] falhou:', err.message); });
-  return status();
+  const entry = startPlayback(wav, { loop, outs: c.outputs });
+  c.current = entry;
+  entry.child.on('exit', () => { if (c.current === entry) c.current = null; });
+  entry.child.on('error', (err) => { if (c.current === entry) c.current = null; console.warn('[som] falhou:', err.message); });
+  return status(channel);
 }
 
 // Volume da CAIXA ao vivo (não interrompe a reprodução). Com deviceName, só aquela.
-export function setVolume(vol, deviceName) {
+export function setVolume(vol, deviceName, channel) {
+  const c = chan(channel);
   const v = clampVol(vol);
   const name = String(deviceName || '').trim();
   let changed;
   if (name) {
-    if (!outputs.some((o) => o.name === name)) throw new Error(`caixa "${name}" não está nas saídas configuradas`);
-    outputs = outputs.map((o) => (o.name === name ? { ...o, volume: v } : o));
+    if (!c.outputs.some((o) => o.name === name)) throw new Error(`caixa "${name}" não está nas saídas configuradas`);
+    c.outputs = c.outputs.map((o) => (o.name === name ? { ...o, volume: v } : o));
     changed = [{ name, volume: v }];
   } else {
-    outputs = outputs.map((o) => ({ ...o, volume: v }));
-    changed = outputs;
+    c.outputs = c.outputs.map((o) => ({ ...o, volume: v }));
+    changed = c.outputs;
   }
   saveConfig();
   if (available()) {
     try { spawnCtl(['-Action', 'volume'], changed).on('error', () => {}); } catch { /* ignora */ }
   }
-  return status();
+  return status(channel);
 }
 
 // Volume específico de um som (0-100). Vale na PRÓXIMA vez que o som tocar.
@@ -260,31 +300,45 @@ export function setSoundVolume(file, vol) {
   return status();
 }
 
-// Define as caixas de saída (persiste). Se a lista de caixas mudou e algo estava
-// tocando, reinicia o mesmo som nas caixas novas para a troca valer na hora.
-export function setOutputs(list) {
-  const next = normOutputs(list);
-  if (!next.length) throw new Error('selecione pelo menos uma caixa de saída');
-  const namesChanged =
-    next.map((o) => o.name).join('|') !== outputs.map((o) => o.name).join('|');
-  outputs = next;
+// Apelido de exibição de um som. O ARQUIVO não muda de nome — o que muda é só o
+// rótulo na tela; assim scenes.json, alertSound e o canal de cada som (que sai do
+// prefixo "telefone") continuam valendo. Vazio → volta ao nome do arquivo.
+export function setSoundName(file, label) {
+  const name = basename(String(file || ''));
+  if (!resolveSound(name)) throw new Error(`som "${file}" não encontrado em sounds/`);
+  const clean = String(label ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (clean) soundNames[name] = clean;
+  else delete soundNames[name];
   saveConfig();
-  if (namesChanged && current) {
-    const { file, loop } = current;
-    play({ file, loop });
-  }
   return status();
 }
 
-// Som do "Iniciar piscar" — toca nas caixas configuradas, no volume do próprio
-// som, e fica rastreado em alertProc para poder ser parado (stopAlert/stopAll).
+// Define as caixas de saída do canal (persiste). Se a lista de caixas mudou e algo
+// estava tocando, reinicia o mesmo som nas caixas novas para a troca valer na hora.
+export function setOutputs(list, channel) {
+  const c = chan(channel);
+  const next = normOutputs(list);
+  if (!next.length) throw new Error('selecione pelo menos uma caixa de saída');
+  const namesChanged =
+    next.map((o) => o.name).join('|') !== c.outputs.map((o) => o.name).join('|');
+  c.outputs = next;
+  saveConfig();
+  if (namesChanged && c.current) {
+    const { file, loop } = c.current;
+    play({ file, loop, channel });
+  }
+  return status(channel);
+}
+
+// Som do "Iniciar piscar" — toca nas caixas do canal 'main', no volume do próprio
+// som, e fica rastreado em alert para poder ser parado (stopAlert/stopAll).
 export function playAlert() {
   if (!available()) return;
   const wav = resolveSound(alertSound);
   if (!wav) return;
   stopAlert(); // um alerta por vez
   try {
-    const entry = startPlayback(wav, { loop: false });
+    const entry = startPlayback(wav, { loop: false, outs: channels.main.outputs });
     alert = entry;
     entry.child.on('exit', () => { if (alert === entry) alert = null; });
     entry.child.on('error', () => { if (alert === entry) alert = null; });

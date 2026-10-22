@@ -33,6 +33,15 @@ export const IRLAMP_KEYS = [
   { key: 'smooth',   label: 'Smooth',     className: 'mode' },
 ];
 
+// Selo do porão (blaster porão, device próprio para não misturar com a fita).
+// Gravado pelo CLI: node scripts/ir-learn.js selo-on|selo-off porao selo
+export const SELO_DEVICE = 'selo';
+export const SELO_DEVICE_NAME = 'Selo porão';
+export const SELO_KEYS = [
+  { key: 'selo-on',  label: 'Ligar',    className: 'on' },
+  { key: 'selo-off', label: 'Desligar', className: 'off' },
+];
+
 // Botões da fita além de on/off: cores, modo e brilho. Usado no controle
 // (Porão) e no aprendizado (Configuração) para não divergirem.
 export const LED_KEYS = [

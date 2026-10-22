@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { getChronoSnapshot, stopChrono } from '../lib/localChrono.js';
+import { getChronoSnapshot, pauseChrono } from '../lib/localChrono.js';
 import { buildSixledApi } from '../lib/sixledApi.js';
 import { lendasApi } from '../lib/lendasApi.js';
 import './FinalizarJogo.css';
@@ -41,15 +41,15 @@ export default function FinalizarJogo() {
   }
 
   async function handleFinalize() {
-    // 1) Captura o TEMPO RESTANTE antes de parar (é o que vai pro ranking).
+    // 1) Captura o TEMPO RESTANTE antes de pausar (é o que vai pro ranking).
     const snap = getChronoSnapshot();
     const remainingSecs = Math.round((snap.remainingMs || 0) / 1000);
     setMinutes(Math.floor(remainingSecs / 60));
     setSeconds(remainingSecs % 60);
 
-    // 2) Para o cronômetro local e os dois relógios físicos (cmd 3 = Stop).
-    stopChrono();
-    try { await buildSixledApi(loadStoredIps()).cmd(3); } catch { /* relógio offline: segue */ }
+    // 2) Pausa o cronômetro local e os dois relógios físicos (cmd 2 = Pause).
+    pauseChrono();
+    try { await buildSixledApi(loadStoredIps()).cmd(2); } catch { /* relógio offline: segue */ }
 
     // 3) Abre o popup e carrega as equipes do dia.
     resetModal();

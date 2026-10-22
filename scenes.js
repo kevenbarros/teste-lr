@@ -29,6 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const AUTOMATION_LABEL = {
   'quarto-piscar': 'piscar e acender (quarto)',
   'quarto-piscar-desligar': 'piscar e desligar (quarto)',
+  'quarto-lampada-ir-piscar': 'piscar e acender (lâmpada IR do quarto)',
 };
 
 // Rótulo curto de cada passo, usado no resultado e na UI.

@@ -14,6 +14,7 @@
     "ir:debug": "node scripts/ir-debug.js",
     "ir:learn:on": "node scripts/ir-learn.js on",
     "ir:learn:off": "node scripts/ir-learn.js off",
+    "lock:check": "node scripts/lock-check.js",
     "gen:beep": "node scripts/gen-beep.js",
     "sound:test": "node -e \"import('./soundPlayer.js').then(m=>m.playAlert())\""
   },

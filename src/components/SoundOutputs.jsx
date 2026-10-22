@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { soundApi } from '../lib/soundApi.js';
 import '../pages/Sons.css';
 
-// Escolha das caixas de saída (1 ou mais). Vale para os sons da aba Porão E para
-// o som disparado ao "Iniciar piscar". Persistido em sound-config.json.
+// Escolha das caixas de saída (1 ou mais) do canal principal: vale para os sons da
+// aba Porão E para o som disparado ao "Iniciar piscar". Persistido em
+// sound-config.json. O "Som no telefone" (aba Quarto) tem caixas próprias,
+// escolhidas no próprio player.
 export default function SoundOutputs() {
   const [devices, setDevices] = useState([]);
   const [outputs, setOutputs] = useState([]);
@@ -51,6 +53,7 @@ export default function SoundOutputs() {
       <p className="planob-hint">
         Marque 1 ou mais caixas. Vale para os sons da aba <strong>Porão</strong> e para o som do
         "Iniciar piscar". O volume de cada caixa é ajustado na aba Porão.
+        O <strong>Som no telefone</strong> (aba Quarto) escolhe a caixa dele no próprio player.
       </p>
       {error && <div className="planob-error">{error}</div>}
 

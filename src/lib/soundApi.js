@@ -3,40 +3,32 @@ const json = (r) => r.json().then((data) => {
   return data;
 });
 
+const post = (url, body) =>
+  fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then(json);
+
+// channel: 'main' (Sons na caixa, aba Porão) ou 'phone' ("Som no telefone", aba
+// Quarto). Cada canal tem suas próprias caixas e sua própria reprodução.
 export const soundApi = {
-  list: () => fetch('/api/sound/list').then(json),
+  list: (channel) => fetch(`/api/sound/list?channel=${channel || 'main'}`).then(json),
 
-  play: (file, loop) =>
-    fetch('/api/sound/play', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ file, loop }),
-    }).then(json),
+  play: (file, loop, channel) => post('/api/sound/play', { file, loop, channel }),
 
-  stop: () => fetch('/api/sound/stop', { method: 'POST' }).then(json),
+  stop: (channel) => post('/api/sound/stop', { channel }),
 
   // volume da CAIXA ao vivo; com device ajusta só aquela caixa
-  volume: (volume, device) =>
-    fetch('/api/sound/volume', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ volume, device }),
-    }).then(json),
+  volume: (volume, device, channel) => post('/api/sound/volume', { volume, device, channel }),
 
   // volume específico de um SOM (vale na próxima vez que tocar)
-  soundVolume: (file, volume) =>
-    fetch('/api/sound/sound-volume', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ file, volume }),
-    }).then(json),
+  soundVolume: (file, volume, channel) => post('/api/sound/sound-volume', { file, volume, channel }),
 
-  devices: () => fetch('/api/sound/devices').then(json),
+  // apelido do SOM na tela (vazio volta ao nome do arquivo)
+  soundName: (file, name, channel) => post('/api/sound/sound-name', { file, name, channel }),
 
-  setOutputs: (outputs) =>
-    fetch('/api/sound/outputs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ outputs }),
-    }).then(json),
+  devices: (channel) => fetch(`/api/sound/devices?channel=${channel || 'main'}`).then(json),
+
+  setOutputs: (outputs, channel) => post('/api/sound/outputs', { outputs, channel }),
 };

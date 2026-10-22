@@ -32,7 +32,7 @@ export default function QuartoAutomation() {
       const falhas = r.results.filter((s) => !s.ok);
       setMsg(falhas.length
         ? `Falhou: ${falhas.map((f) => `${f.label} (${f.error})`).join(' · ')}`
-        : 'Playlist trocada e TV ligada — as luzes vão piscar e apagar.');
+        : 'Luzes piscando, TV ligada e playlist trocada — as luzes apagam e a lâmpada IR fica acesa.');
     } catch (err) {
       setMsg(err.message);
     } finally {
@@ -58,7 +58,7 @@ export default function QuartoAutomation() {
           className="scene"
           disabled={!!running}
           onClick={runScene}
-          title="Troca para The Faceless Ones, liga a TV e, 5s depois, pisca e desliga as luzes"
+          title="Pisca na hora as luzes (que apagam) junto com a lâmpada IR (que fica acesa), liga a TV e troca para The Faceless Ones"
         >
           {running === 'sala' ? 'Avançando…' : '🚪 Avançar de sala'}
         </button>

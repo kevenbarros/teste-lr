@@ -8,6 +8,7 @@ import { createLocalIr } from './irLocal.js';
 import * as sound from './soundPlayer.js';
 import * as spotify from './spotify.js';
 import * as lendas from './lendas.js';
+import * as lock from './tuyaCloud.js';
 import { createScenes } from './scenes.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -635,30 +636,96 @@ app.post('/api/ir-local/stop', (req, res) => {
   res.json({ ok: true });
 });
 
+// Lâmpada IR do quarto: pisca por 5s (mesma duração da automação das lâmpadas
+// Tuya, para os dois piscarem juntos) e termina no estado escolhido. Igual às
+// outras automações, é fire-and-forget: volta na hora e termina sozinha.
+//
+// Enquanto pisca, ela é dona da conexão do blaster do quarto — numa cena, os
+// passos 'ir' desse mesmo blaster (a TV) têm que vir ANTES dela.
+const IRLAMP_BLASTER = 'quarto';
+const IRLAMP_DEVICE = 'lampada-ir';
+
+function runIrLampPiscar({ finalOn = true, durationMs = 5000, intervalMs = 400 } = {}) {
+  const b = irBlasters[IRLAMP_BLASTER];
+  if (!b) throw new Error(`Smart IR "${IRLAMP_BLASTER}" não configurado em ir-local.json`);
+
+  const keys = loadLocalCodes().devices[IRLAMP_DEVICE]?.keys;
+  if (!keys?.on || !keys?.off) {
+    throw new Error('grave os botões "on" e "off" da lâmpada IR antes de piscar');
+  }
+
+  const send = async (code) => {
+    try {
+      await b.device.ensureConnected();
+      await b.device.sendCode(code);
+    } catch { /* ignora glitch; o próximo disparo tenta de novo */ }
+  };
+
+  stopBlasterEffect(b);
+  b.busy = true; // o efeito é dono da conexão; impede o /status de reconectar e brigar
+
+  let on = false;
+  const tick = () => { on = !on; send(on ? keys.on : keys.off); };
+  const handle = setInterval(tick, intervalMs);
+  const myEffect = { handle, type: 'blink', intervalMs };
+  b.effect = myEffect;
+  tick(); // primeiro disparo imediato (acende)
+
+  setTimeout(async () => {
+    if (b.effect !== myEffect) return; // outro efeito assumiu o blaster no meio
+    stopBlasterEffect(b);
+    // IR é mão única: não há confirmação de estado, então o código final vai
+    // duas vezes — on/off são discretos, repetir não inverte nada.
+    const finalCode = finalOn ? keys.on : keys.off;
+    await send(finalCode);
+    await sleep(400);
+    if (b.effect) return; // um piscar novo começou; ele é o dono agora
+    await send(finalCode);
+    b.busy = false;
+  }, durationMs);
+}
+
 // ════════════════════════════════════════════════════════════════════════════
-//  SOM na caixa (SoundCore 2) — ver soundPlayer.js
+//  SOM nas caixas — ver soundPlayer.js
+//  Dois canais independentes: "main" (Sons na caixa, aba Porão) e "phone"
+//  ("Som no telefone", aba Quarto). channel ausente = "main".
 // ════════════════════════════════════════════════════════════════════════════
 
 app.get('/api/sound/list', (req, res) => {
-  res.json({ sounds: sound.listSounds(), ...sound.status() });
+  const channel = req.query?.channel;
+  res.json({ sounds: sound.listSounds(channel), ...sound.status(channel) });
 });
 
 app.post('/api/sound/play', (req, res) => {
   try {
-    const { file, volume, loop } = req.body || {};
-    res.json(sound.play({ file, volume, loop: !!loop }));
+    const { file, volume, loop, channel } = req.body || {};
+    res.json(sound.play({ file, volume, loop: !!loop, channel }));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
 app.post('/api/sound/stop', (req, res) => {
-  res.json(sound.stopAll()); // para a reprodução e também o som do "Iniciar piscar"
+  const { channel } = req.body || {};
+  if (channel === 'phone') return res.json(sound.stop('phone'));
+  sound.stop('main');
+  res.json(sound.stopAlert()); // no main, "Parar" também corta o som do "Iniciar piscar"
 });
 
 app.post('/api/sound/sound-volume', (req, res) => {
   try {
-    res.json(sound.setSoundVolume(req.body?.file, req.body?.volume));
+    sound.setSoundVolume(req.body?.file, req.body?.volume);
+    res.json(sound.status(req.body?.channel));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// apelido de exibição do som (não renomeia o arquivo — ver soundPlayer.js)
+app.post('/api/sound/sound-name', (req, res) => {
+  try {
+    sound.setSoundName(req.body?.file, req.body?.name);
+    res.json(sound.status(req.body?.channel));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -666,19 +733,20 @@ app.post('/api/sound/sound-volume', (req, res) => {
 
 app.post('/api/sound/volume', (req, res) => {
   try {
-    res.json(sound.setVolume(req.body?.volume, req.body?.device));
+    res.json(sound.setVolume(req.body?.volume, req.body?.device, req.body?.channel));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
 app.get('/api/sound/devices', async (req, res) => {
-  res.json({ devices: await sound.listDevices(), ...sound.status() });
+  const channel = req.query?.channel;
+  res.json({ devices: await sound.listDevices(), ...sound.status(channel) });
 });
 
 app.post('/api/sound/outputs', (req, res) => {
   try {
-    res.json(sound.setOutputs(req.body?.outputs));
+    res.json(sound.setOutputs(req.body?.outputs, req.body?.channel));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -1081,6 +1149,7 @@ const scenes = createScenes({
       const run = {
         'quarto-piscar': () => runQuartoPiscar({ finalOn: true }),
         'quarto-piscar-desligar': () => runQuartoPiscar({ finalOn: false }),
+        'quarto-lampada-ir-piscar': () => runIrLampPiscar({ finalOn: true }),
       }[name];
       if (!run) throw new Error(`automação desconhecida: ${name}`);
       run();
@@ -1124,6 +1193,43 @@ app.get('/api/lendas/status', (req, res) => res.json({ configured: lendas.config
 app.get('/api/lendas/teams', lendasRoute(async () => ({ teams: await lendas.listTeamsToday() })));
 
 app.post('/api/lendas/ranking', lendasRoute((req) => lendas.saveRanking(req.body || {})));
+
+// ════════════════════════════════════════════════════════════════════════════
+//  FECHADURA CTL20H (via gateway Bluetooth, pela nuvem Tuya) — ver tuyaCloud.js
+//
+//  Diferente das lâmpadas e do Smart IR, aqui NÃO tem caminho local: a
+//  fechadura é Bluetooth e só é alcançável pelo gateway + OpenAPI da Tuya.
+// ════════════════════════════════════════════════════════════════════════════
+
+const lockRoute = (handler) => async (req, res) => {
+  try {
+    res.json(await handler(req));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+app.get('/api/lock/status', lockRoute(() => lock.status()));
+
+app.get('/api/lock/config', (req, res) => res.json(lock.config()));
+
+app.post('/api/lock/config', lockRoute((req) => lock.setConfig(req.body || {})));
+
+// Abrir a porta é ação física: fica logado com horário para dar rastro,
+// já que a API de registros da Tuya é um serviço assinado à parte.
+app.post('/api/lock/unlock', lockRoute(async () => {
+  console.log(`[fechadura] ABRIR solicitado em ${new Date().toLocaleString('pt-BR')}`);
+  const out = await lock.unlock();
+  console.log(`[fechadura] abertura ${out.ok ? 'confirmada' : 'NÃO confirmada'} pela Tuya`);
+  return out;
+}));
+
+// Não há rota de trancar: a Tuya não expõe esse comando para esta fechadura
+// (só open-door). Quem tranca é o dp automatic_lock, abaixo.
+
+// automatic_lock (trava sozinha) e beep_volume (mute/normal).
+app.post('/api/lock/function', lockRoute((req) =>
+  lock.setFunction(req.body?.code, req.body?.value)));
 
 // ════════════════════════════════════════════════════════════════════════════
 

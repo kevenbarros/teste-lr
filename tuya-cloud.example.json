@@ -1,0 +1,13 @@
+{
+  "accessId": "COLE_AQUI_O_ACCESS_ID_DO_PROJETO_TUYA",
+  "accessSecret": "COLE_AQUI_O_ACCESS_SECRET",
+  "region": "us",
+  "lockId": "eb0123teegvywbfa",
+  "lockName": "CTL20H SmartLock",
+  "gatewayId": "ebcfeb0b3c3d916335odsh",
+  "gatewayName": "Wireless Bluetooth gateway",
+  "gatewayKey": "COLE_AQUI_A_LOCAL_KEY_DO_GATEWAY",
+  "gatewayIp": "192.168.1.16",
+  "lockCid": "1cb89f503e29afa9",
+  "gatewayVersion": "3.4"
+}

@@ -11,3 +11,4 @@ lendas-service-account.json
 .DS_Store
 tools/*.csv
 tools/scbeep.exe
+tuya-cloud.json

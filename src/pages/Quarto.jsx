@@ -3,6 +3,7 @@ import QuartoAutomation from '../components/QuartoAutomation.jsx';
 import LampCard from '../components/LampCard.jsx';
 import TvRemote from '../components/TvRemote.jsx';
 import IrLampCard from '../components/IrLampCard.jsx';
+import SoundBoard from '../components/SoundBoard.jsx';
 import './Lamps.css';
 import './Quarto.css';
 
@@ -36,6 +37,9 @@ export default function Quarto() {
         </div>
         <div className="quarto-col quarto-col-irlamp">
           <IrLampCard />
+        </div>
+        <div className="quarto-col quarto-col-som">
+          <SoundBoard channel="phone" title="Som no telefone" chooseOutputs />
         </div>
       </div>
     </div>

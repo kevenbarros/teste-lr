@@ -1,5 +1,5 @@
 /* Layout do Quarto: preenche toda a área abaixo da nav, sem scroll de página.
-   Automação em faixa no topo; abaixo, grid com lâmpadas | TV | lâmpada IR.
+   Automação em faixa no topo; abaixo, grid com lâmpadas | TV | lâmpada IR | som.
    Cada coluna rola internamente só se o conteúdo não couber na altura. */
 
 .quarto-page {
@@ -30,8 +30,10 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(250px, 1fr) minmax(250px, 1fr) minmax(280px, 1fr) minmax(300px, 1.1fr);
-  grid-template-areas: "lamp1 lamp2 tv irlamp";
+  grid-template-columns:
+    minmax(230px, 1fr) minmax(230px, 1fr) minmax(260px, 1fr)
+    minmax(280px, 1.1fr) minmax(280px, 1.1fr);
+  grid-template-areas: "lamp1 lamp2 tv irlamp som";
   gap: 1rem;
 }
 
@@ -48,20 +50,35 @@
 .quarto-col-lamp2  { grid-area: lamp2; }
 .quarto-col-tv     { grid-area: tv; }
 .quarto-col-irlamp { grid-area: irlamp; }
+.quarto-col-som    { grid-area: som; }
 
 /* Dentro das colunas o espaçamento vem do gap; compacta os cards. */
 .quarto-col .planob-card { margin-bottom: 0; padding: 1rem; }
 .quarto-col .lamp-card   { margin-bottom: 0; padding: 1rem; gap: 0.75rem; }
 .quarto-col .tvremote    { margin: 0.5rem auto; }
+.quarto-col .sons-board  { margin-top: 0; }
+.quarto-col .sons-sub    { margin-bottom: 0.75rem; }
 
-/* Telas médias: 2×2 — lâmpadas em cima, TV e lâmpada IR embaixo. */
+/* Telas grandes: 3 colunas — som ao lado da lâmpada IR, na linha de baixo. */
+@media (max-width: 1600px) {
+  .quarto-grid {
+    grid-template-columns: minmax(240px, 1fr) minmax(240px, 1fr) minmax(280px, 1.1fr);
+    grid-template-rows: minmax(0, auto) minmax(0, 1fr);
+    grid-template-areas:
+      "lamp1  lamp2 tv"
+      "irlamp som   som";
+  }
+}
+
+/* Telas médias: 2 colunas — lâmpadas, TV/lâmpada IR e o som embaixo. */
 @media (max-width: 1360px) {
   .quarto-grid {
     grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.1fr);
-    grid-template-rows: minmax(0, auto) minmax(0, 1fr);
+    grid-template-rows: minmax(0, auto) minmax(0, auto) minmax(0, 1fr);
     grid-template-areas:
       "lamp1 lamp2"
-      "tv    irlamp";
+      "tv    irlamp"
+      "som   som";
   }
 }
 

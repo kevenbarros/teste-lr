@@ -15,6 +15,7 @@ const DEVICE_NAMES = {
   'fita-led': 'Fita de LED porão',
   'tv': 'TV Quarto',
   'lampada-ir': 'Lâmpada IR quarto',
+  'selo': 'Selo porão',
 };
 const DEVICE_NAME = DEVICE_NAMES[DEVICE] || DEVICE;
 const WINDOW_MS = 40000;
@@ -49,7 +50,11 @@ const grab = (d) => {
   // Capturas reais têm ~190+ chars; fragmentos curtos são ruído — ignora e
   // continua esperando um código válido.
   if (c && c.length >= 40 && !captured) captured = c;
-  else if (c && c.length < 40) console.log(`   (ignorado fragmento de ${c.length} chars — aperte de novo)`);
+  else if (c && c.length < 40) {
+    // Mostra o conteúdo: base64 legível = captura parcial (aperte mais firme/perto);
+    // lixo ilegível = local key errada (o 3.3 conecta e entrega DPS embaralhado).
+    console.log(`   (ignorado fragmento de ${c.length} chars — aperte de novo) conteúdo: ${JSON.stringify(c)}`);
+  }
 };
 device.on('data', grab);
 device.on('dp-refresh', grab);
