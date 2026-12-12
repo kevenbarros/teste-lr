@@ -129,13 +129,22 @@ function pidFile(camId) {
 // No Windows, matar o node (o --watch reinicia assim) NÃO mata o ffmpeg filho:
 // ele ficaria gravando sozinho e ocupando uma das poucas conexões RTSP que a
 // câmera aceita. Por isso cada câmera guarda o PID e, na subida, o órfão é
-// derrubado — só se aquele PID ainda for mesmo um ffmpeg.
+// derrubado — só se o node que o criou já morreu (senão é de outra instância
+// do servidor rodando ao mesmo tempo) e se aquele PID ainda for mesmo um ffmpeg.
+function isAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (err) { return err.code === 'EPERM'; }
+}
+
 function killOrphan(camId) {
   const f = pidFile(camId);
   if (!existsSync(f)) return;
-  const pid = Number(readFileSync(f, 'utf-8'));
-  try { unlinkSync(f); } catch { /* ignore */ }
+  const [pid, owner] = readFileSync(f, 'utf-8').split(':').map(Number);
   if (!pid) return;
+  if (owner && owner !== process.pid && isAlive(owner)) {
+    console.warn(`[momentos] ${camId}: já gravada por outro servidor rodando (PID ${owner}) — dois ao mesmo tempo disputam a câmera`);
+    return;
+  }
+  try { unlinkSync(f); } catch { /* ignore */ }
   try {
     if (process.platform === 'win32') {
       const out = execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/NH'], { encoding: 'utf-8', windowsHide: true });
@@ -182,7 +191,7 @@ function startCamera(cam) {
   const proc = spawn(ffmpegBin(), bufferArgs(cam, dir), { windowsHide: true });
   entry.proc = proc;
   entry.startedAt = Date.now();
-  if (proc.pid) writeFileSync(pidFile(cam.id), String(proc.pid));
+  if (proc.pid) writeFileSync(pidFile(cam.id), `${proc.pid}:${process.pid}`);
 
   proc.stderr.on('data', (d) => { entry.lastError = lastLines(String(d), 2); });
   proc.on('error', (err) => { entry.lastError = err.message; });
