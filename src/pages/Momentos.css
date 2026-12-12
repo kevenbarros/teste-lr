@@ -30,8 +30,61 @@
 }
 .mm-btn:hover .mm-btn-count, .mm-btn.saving .mm-btn-count { background: #1a1400; color: #f1c40f; }
 @keyframes mm-pulse { 50% { box-shadow: 0 0 18px #f1c40f88; } }
+.mm-btn-cams {
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.75;
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Botão dividido: ★ Momento | ▾ câmeras */
+.mm-split { position: relative; display: inline-flex; }
+.mm-split .mm-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.mm-caret {
+  padding: 0 0.55rem;
+  border: 1px solid #f1c40f55;
+  border-left: none;
+  border-radius: 0 999px 999px 0;
+  background: #1a1a12;
+  color: #f4d03f;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.mm-caret:hover, .mm-caret.open { background: #2a2a14; }
+.mm-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  min-width: 220px;
+  background: #0f1624;
+  border: 1px solid #1e2d50;
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  padding: 0.4rem;
+}
+.mm-pop-head { font-size: 0.75rem; color: #8a94a6; font-weight: 700; padding: 0.35rem 0.5rem; }
+.mm-pop-item {
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.88rem;
+}
+.mm-pop-item:hover { background: #16213e; }
+.mm-pop-item input { accent-color: #f1c40f; margin: 0; }
+.mm-pop-item.gravando .mm-dot { background: #e74c3c; box-shadow: 0 0 8px #e74c3c; }
+.mm-pop-item.conectando .mm-dot { background: #d68910; }
+.mm-pop-name { flex: 1; font-weight: 600; }
+.mm-pop-state { font-size: 0.72rem; color: #8a94a6; }
+.mm-pop-foot { display: flex; gap: 0.9rem; padding: 0.4rem 0.5rem 0.2rem; border-top: 1px solid #1e2d50; margin-top: 0.3rem; }
+
 @media (max-width: 560px) {
-  .mm-btn-label { display: none; }
+  .mm-btn-label, .mm-btn-cams { display: none; }
   .mm-btn { padding: 0.4rem 0.6rem; }
 }
 
@@ -79,15 +132,32 @@
 .mm-pill.danger { color: #f0857a; border-color: #e74c3c55; }
 
 /* Câmeras */
-.mm-cams { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+.mm-cams-label { font-size: 0.8rem; color: #8a94a6; margin-top: 1rem; }
+.mm-cams { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.45rem; }
 .mm-cam {
   display: inline-flex; align-items: center; gap: 0.5rem;
-  padding: 0.4rem 0.8rem;
+  padding: 0.4rem 0.8rem 0.4rem 0.45rem;
   border-radius: 999px;
   background: #0f1624;
   border: 1px solid #1e2d50;
+  color: #8a94a6;
+  font: inherit;
   font-size: 0.85rem;
+  cursor: pointer;
+  opacity: 0.7;
+  transition: border-color .15s, opacity .15s, background .15s;
 }
+.mm-cam:hover { opacity: 1; border-color: #2e4a80; }
+.mm-cam.selected { opacity: 1; color: #e5e7eb; border-color: #f1c40f88; background: #1a1a12; }
+.mm-check {
+  width: 1.1rem; height: 1.1rem;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  border: 1px solid #2a3f6a;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.mm-cam.selected .mm-check { background: #f1c40f; border-color: #f1c40f; color: #1a1400; }
 .mm-cam-name { font-weight: 600; }
 .mm-cam-state { color: #8a94a6; font-size: 0.78rem; }
 .mm-dot { width: 8px; height: 8px; border-radius: 50%; background: #4a4a5a; }

@@ -320,10 +320,38 @@ let lastPressAt = 0;
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function capture() {
+// Câmeras que o botão Momento grava. Fica no servidor (e no disco) para todas
+// as telas da rede verem a mesma escolha. As não selecionadas continuam no
+// buffer: marcar uma no meio do jogo já pega o passado dela.
+const selectionFile = () => join(root(), 'selecao.json');
+let selected = null;   // Set de ids; null = ainda não lido
+
+function getSelected() {
+  if (selected) return selected;
+  const all = [...cams.keys()];
+  try {
+    const ids = JSON.parse(readFileSync(selectionFile(), 'utf-8'));
+    selected = new Set(ids.filter((id) => cams.has(id)));
+  } catch {
+    selected = new Set(all);   // primeira vez: todas
+  }
+  return selected;
+}
+
+export function setSelected(ids) {
+  if (!cfg) throw new Error('Melhores momentos não configurado.');
+  if (!Array.isArray(ids)) throw new Error('Envie a lista de câmeras.');
+  selected = new Set(ids.filter((id) => cams.has(id)));
+  writeFileSync(selectionFile(), JSON.stringify([...selected]));
+  return { selected: [...selected] };
+}
+
+export function capture({ cameras: only } = {}) {
   if (!cfg) throw new Error('Melhores momentos não configurado (momentos-config.json).');
-  const live = [...cams.values()].filter((e) => cameraStatus(e).state === 'gravando');
-  if (!live.length) throw new Error('Nenhuma câmera gravando agora.');
+  const wanted = Array.isArray(only) && only.length ? new Set(only) : getSelected();
+  if (!wanted.size) throw new Error('Nenhuma câmera selecionada.');
+  const live = [...cams.values()].filter((e) => wanted.has(e.cam.id) && cameraStatus(e).state === 'gravando');
+  if (!live.length) throw new Error('Nenhuma das câmeras selecionadas está gravando agora.');
   const pressAt = Date.now();
   // Clique duplo não vira dois clipes iguais.
   if (pressAt - lastPressAt < 3000) return { ignored: true, pressAt: lastPressAt };
@@ -590,7 +618,7 @@ export function status() {
     postSeconds: cfg.postSeconds,
     retentionDays: cfg.retentionDays,
     capturing: inflight.size,
-    cameras: [...cams.values()].map(cameraStatus),
+    cameras: [...cams.values()].map((e) => ({ ...cameraStatus(e), selected: getSelected().has(e.cam.id) })),
     pending: readMeta(PENDING),
     games: listGameMetas().map(publicGame),
   };

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { momentosApi, momentCount, useMomentos } from '../lib/momentosApi.js';
+import { momentosApi, momentCount, toggleCamera, useMomentos } from '../lib/momentosApi.js';
 import { lendasApi } from '../lib/lendasApi.js';
 import './Momentos.css';
 
@@ -34,7 +34,7 @@ export default function Momentos() {
       </p>
       {error && <div className="mm-error">{error}</div>}
 
-      <Cameras cameras={data.cameras} />
+      <Cameras cameras={data.cameras} refresh={refresh} />
       <Pending pending={data.pending} capturing={data.capturing} refresh={refresh} />
 
       <h2 className="mm-h2">Vídeos das equipes</h2>
@@ -45,20 +45,31 @@ export default function Momentos() {
   );
 }
 
-function Cameras({ cameras }) {
+// Clicar marca/desmarca a câmera no botão Momento (mesma escolha do ▾ da nav).
+function Cameras({ cameras, refresh }) {
   if (!cameras.length) return <div className="mm-card mm-muted">Nenhuma câmera ativa no momentos-config.json.</div>;
+  async function toggle(id) {
+    try { await toggleCamera(cameras, id); } catch (err) { alert(err.message); }
+    refresh();
+  }
   return (
-    <div className="mm-cams">
-      {cameras.map((c) => (
-        <div key={c.id} className={`mm-cam ${c.state}`} title={c.lastError || ''}>
-          <span className="mm-dot" />
-          <span className="mm-cam-name">{c.name}</span>
-          <span className="mm-cam-state">
-            {c.state === 'gravando' ? `buffer ${c.bufferedSeconds}s` : c.state}
-          </span>
-        </div>
-      ))}
-    </div>
+    <>
+      <div className="mm-cams-label">Câmeras que o ★ Momento grava (clique para marcar ou desmarcar):</div>
+      <div className="mm-cams">
+        {cameras.map((c) => (
+          <button type="button" key={c.id} onClick={() => toggle(c.id)}
+            className={`mm-cam ${c.state}${c.selected ? ' selected' : ''}`}
+            title={c.lastError || (c.selected ? 'Selecionada — clique para tirar' : 'Clique para gravar esta câmera')}>
+            <span className="mm-check">{c.selected ? '✓' : ''}</span>
+            <span className="mm-dot" />
+            <span className="mm-cam-name">{c.name}</span>
+            <span className="mm-cam-state">
+              {c.state === 'gravando' ? `buffer ${c.bufferedSeconds}s` : c.state}
+            </span>
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 

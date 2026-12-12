@@ -20,6 +20,7 @@ const enc = encodeURIComponent;
 export const momentosApi = {
   status: () => fetch('/api/momentos').then(json),
   capture: () => post('/api/momentos/capturar'),
+  setCameras: (ids) => post('/api/momentos/cameras', { ids }),
   assign: (payload) => post('/api/momentos/atribuir', payload),
   render: (id) => post(`/api/momentos/${enc(id)}/video`),
   remove: (id) => del(`/api/momentos/${enc(id)}`),
@@ -31,6 +32,12 @@ export const momentosApi = {
 
 // Quantos momentos (apertos do botão) — cada aperto vira um clipe por câmera.
 export const momentCount = (clips = []) => new Set(clips.map((c) => c.pressAt)).size;
+
+// Liga/desliga uma câmera na seleção do botão Momento.
+export function toggleCamera(cameras, id) {
+  const ids = cameras.filter((c) => (c.id === id ? !c.selected : c.selected)).map((c) => c.id);
+  return momentosApi.setCameras(ids);
+}
 
 // Estado do servidor, reconsultado sozinho: rápido enquanto um clipe está
 // saindo ou um vídeo está sendo montado, devagar no resto do tempo.

@@ -1343,7 +1343,11 @@ const momentosRoute = (handler) => async (req, res) => {
 
 app.get('/api/momentos', (req, res) => res.json(momentos.status()));
 
-app.post('/api/momentos/capturar', momentosRoute(() => momentos.capture()));
+// body.cameras opcional: grava só essas, sem mudar a seleção salva.
+app.post('/api/momentos/capturar', momentosRoute((req) => momentos.capture(req.body || {})));
+
+// Quais câmeras o botão Momento grava (fica salvo).
+app.post('/api/momentos/cameras', momentosRoute((req) => momentos.setSelected(req.body?.ids)));
 
 app.post('/api/momentos/atribuir', momentosRoute((req) => momentos.assign(req.body || {})));
 
