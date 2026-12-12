@@ -1,0 +1,65 @@
+/* Switch do selo: lâmpada + trilho + rótulo, tudo num botão só. */
+.selo-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid #2b313d;
+  border-radius: 12px;
+  background: #12151b;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.selo-switch:disabled { opacity: 0.5; cursor: not-allowed; }
+.selo-switch:not(:disabled):hover { background: #171b23; }
+.selo-switch.on { border-color: #2e6b40; }
+
+/* Lâmpada: apagada é vidro escuro; acesa é âmbar com halo. */
+.selo-lamp {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  background: #23272f;
+  border: 1px solid #3a4150;
+  transition: background 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+.selo-switch.on .selo-lamp {
+  background: #f0c64a;
+  border-color: #f0c64a;
+  box-shadow: 0 0 10px #f0c64a, 0 0 22px rgba(240, 198, 74, 0.45);
+}
+
+.selo-track {
+  position: relative;
+  width: 52px;
+  height: 28px;
+  flex: none;
+  border-radius: 999px;
+  background: #3b4252;
+  transition: background 0.2s;
+}
+.selo-switch.on .selo-track { background: #2e9e54; }
+
+.selo-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #e9edf3;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  transition: transform 0.2s;
+}
+.selo-switch.on .selo-knob { transform: translateX(24px); }
+
+.selo-state {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #8a93a0;
+  transition: color 0.2s;
+}
+.selo-switch.on .selo-state { color: #7fe0a0; }

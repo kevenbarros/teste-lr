@@ -11,6 +11,8 @@ export default function Quarto() {
   const { lamps, error, refresh } = useLamps();
   const entrada = findLamp(lamps, /entrada/i);
   const saida = findLamp(lamps, /sa[ií]da/i);
+  // Tomada (smart plug) com a caveira ligada nela.
+  const caveira = findLamp(lamps, /caveira/i);
 
   return (
     <div className="quarto-page">
@@ -37,6 +39,7 @@ export default function Quarto() {
         </div>
         <div className="quarto-col quarto-col-irlamp">
           <IrLampCard />
+          {caveira && <LampCard lamp={caveira} onChange={refresh} />}
         </div>
         <div className="quarto-col quarto-col-som">
           <SoundBoard channel="phone" title="Som no telefone" chooseOutputs />

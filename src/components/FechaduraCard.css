@@ -1,0 +1,41 @@
+.fechadura-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.fechadura-pill {
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: #232937;
+  color: #c7ccd4;
+  border: 1px solid #3a4150;
+}
+.fechadura-pill.ok   { color: #7fe0a0; border-color: #2e6b45; }
+.fechadura-pill.warn { color: #e0b35a; border-color: #6b5530; }
+.fechadura-pill.bad  { color: #e07a7a; border-color: #6b3030; }
+
+.fechadura-open {
+  width: 100%;
+  padding: 1.1rem;
+  border: none;
+  border-radius: 12px;
+  background: #2e9e54;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.1s, transform 0.05s;
+}
+.fechadura-open:not(:disabled):hover { filter: brightness(1.1); }
+.fechadura-open:not(:disabled):active { transform: scale(0.98); }
+.fechadura-open:disabled { opacity: 0.6; cursor: wait; }
+
+.fechadura-result {
+  margin: 0.6rem 0 0;
+  font-size: 0.85rem;
+  color: #9aa4b2;
+}

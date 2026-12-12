@@ -332,9 +332,9 @@ export function setOutputs(list, channel) {
 
 // Som do "Iniciar piscar" — toca nas caixas do canal 'main', no volume do próprio
 // som, e fica rastreado em alert para poder ser parado (stopAlert/stopAll).
-export function playAlert() {
+export function playAlert(file = alertSound) {
   if (!available()) return;
-  const wav = resolveSound(alertSound);
+  const wav = resolveSound(file);
   if (!wav) return;
   stopAlert(); // um alerta por vez
   try {

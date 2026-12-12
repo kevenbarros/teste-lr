@@ -1,87 +1,77 @@
 import { useEffect, useState } from 'react';
 
-const KEY = 'sixled:localChrono';
-const EVT = 'sixled:chrono-changed';
 export const DEFAULT_DURATION_MS = 60 * 60 * 1000; // 1 hour
 export const DEFAULT_PREP_MS = 3000;               // 3, 2, 1
 
-function load() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return null;
-    return JSON.parse(raw);
-  } catch { return null; }
+// Cronômetro "nosso", em contraste com o que o firmware do SIXLED conta por
+// dentro (ele não expõe o tempo que está mostrando). O estado fica no
+// servidor (chrono.js), então toda tela da rede vê o mesmo número; aqui a
+// gente só consulta de vez em quando e segue contando sozinho no meio.
+let raw = null;    // último estado cru do servidor (instantes absolutos)
+let skewMs = 0;    // relógio do servidor − relógio deste computador
+
+const listeners = new Set();
+let pollTimer = null;
+let tickTimer = null;
+let inFlight = false;
+
+function emit() {
+  for (const fn of listeners) fn();
 }
 
-function save(state) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state));
-    window.dispatchEvent(new Event(EVT));
-  } catch {}
+// Hora do servidor estimada neste computador. A correção importa quando a
+// tela roda em outra máquina: duas horas de sistema diferentes mostrariam
+// tempos diferentes para o mesmo jogo.
+function serverNow() {
+  return Date.now() + skewMs;
 }
 
-// Start: if paused, resumes without prep; otherwise runs the 3-2-1 prep
-// then transitions automatically into running.
+async function request(path, body) {
+  const t0 = Date.now();
+  const res = await fetch(`/api/chrono${path}`, body
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+    : undefined);
+  if (!res.ok) throw new Error(`chrono ${res.status}`);
+  const data = await res.json();
+  const t1 = Date.now();
+  // Metade do ida-e-volta é a melhor estimativa do instante em que o
+  // servidor respondeu.
+  if (typeof data.now === 'number') skewMs = data.now - (t0 + (t1 - t0) / 2);
+  raw = data.chrono || null;
+  emit();
+  return data;
+}
+
+function pull() {
+  if (inFlight) return;
+  inFlight = true;
+  request('').catch(() => {}).finally(() => { inFlight = false; });
+}
+
+// Os comandos devolvem o estado novo, então a tela já reage sem esperar a
+// próxima consulta.
+const command = (path, body) => request(path, body || {}).catch((err) => {
+  console.error('[chrono]', path, err.message);
+});
+
 export function startChrono(durationMs = DEFAULT_DURATION_MS, prepMs = DEFAULT_PREP_MS) {
-  const c = load();
-  const now = Date.now();
-  if (c?.state === 'paused' && c.remainingMs > 0) {
-    save({ state: 'running', endsAt: now + c.remainingMs, durationMs: c.durationMs });
-    return;
-  }
-  save({
-    state: 'preparing',
-    prepEndsAt: now + prepMs,
-    endsAt: now + prepMs + durationMs,
-    durationMs,
-  });
+  return command('/start', { durationMs, prepMs });
 }
 
-// Force a fresh start (used by the Restart button) — bypasses pause-resume.
 export function restartChrono(durationMs = DEFAULT_DURATION_MS, prepMs = DEFAULT_PREP_MS) {
-  const now = Date.now();
-  save({
-    state: 'preparing',
-    prepEndsAt: now + prepMs,
-    endsAt: now + prepMs + durationMs,
-    durationMs,
-  });
+  return command('/restart', { durationMs, prepMs });
 }
 
 export function pauseChrono() {
-  const c = load();
-  if (!c) return;
-  const now = Date.now();
-  // Only meaningful once the chrono is actually running.
-  if (c.state === 'running' || (c.state === 'preparing' && now >= c.prepEndsAt)) {
-    const remainingMs = Math.max(0, c.endsAt - now);
-    save({ state: 'paused', remainingMs, durationMs: c.durationMs });
-  }
+  return command('/pause');
 }
 
 export function stopChrono(durationMs = DEFAULT_DURATION_MS) {
-  const c = load();
-  const d = c?.durationMs ?? durationMs;
-  save({ state: 'idle', remainingMs: d, durationMs: d });
+  return command('/stop', { durationMs });
 }
 
-// Adds (or subtracts, if negative) time to the chronometer in any state.
-// running/preparing: shifts endsAt; paused/idle: adjusts remainingMs;
-// finished: revives as running with the added time.
 export function addChronoTime(extraMs) {
-  const c = load();
-  const now = Date.now();
-  if (!c) return;
-  if (c.state === 'running' || c.state === 'preparing') {
-    save({ ...c, endsAt: Math.max(now, c.endsAt + extraMs) });
-  } else if (c.state === 'paused') {
-    save({ ...c, remainingMs: Math.max(0, c.remainingMs + extraMs) });
-  } else if (c.state === 'idle') {
-    const next = Math.max(0, (c.remainingMs ?? c.durationMs) + extraMs);
-    save({ ...c, remainingMs: next });
-  } else if (c.state === 'finished' && extraMs > 0) {
-    save({ state: 'running', endsAt: now + extraMs, durationMs: c.durationMs });
-  }
+  return command('/add', { ms: extraMs });
 }
 
 export function formatChronoTime(totalMs) {
@@ -108,9 +98,9 @@ export function getChronoSnapshot() {
 }
 
 function readDisplay() {
-  const c = load();
+  const c = raw;
   if (!c) return { state: 'idle', remainingMs: DEFAULT_DURATION_MS, durationMs: DEFAULT_DURATION_MS, prepRemainingMs: 0 };
-  const now = Date.now();
+  const now = serverNow();
 
   if (c.state === 'preparing') {
     const prepRemainingMs = c.prepEndsAt - now;
@@ -145,23 +135,30 @@ function readDisplay() {
   };
 }
 
-export function useChrono({ intervalMs = 200 } = {}) {
+// Um só par de timers para todas as telas: consulta o servidor 1×/s e
+// redesenha 5×/s com a conta local (o segundo vira na hora certa sem
+// precisar de uma requisição por quadro).
+function subscribe(fn) {
+  listeners.add(fn);
+  if (listeners.size === 1) {
+    pull();
+    pollTimer = setInterval(pull, 1000);
+    tickTimer = setInterval(emit, 200);
+  }
+  return () => {
+    listeners.delete(fn);
+    if (listeners.size === 0) {
+      clearInterval(pollTimer);
+      clearInterval(tickTimer);
+      pollTimer = tickTimer = null;
+    }
+  };
+}
+
+export function useChrono() {
   const [snapshot, setSnapshot] = useState(readDisplay);
 
-  useEffect(() => {
-    let alive = true;
-    function refresh() { if (alive) setSnapshot(readDisplay()); }
-    refresh();
-    const id = setInterval(refresh, intervalMs);
-    window.addEventListener(EVT, refresh);
-    window.addEventListener('storage', refresh);
-    return () => {
-      alive = false;
-      clearInterval(id);
-      window.removeEventListener(EVT, refresh);
-      window.removeEventListener('storage', refresh);
-    };
-  }, [intervalMs]);
+  useEffect(() => subscribe(() => setSnapshot(readDisplay())), []);
 
   return snapshot;
 }

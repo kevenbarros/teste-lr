@@ -1,6 +1,7 @@
 import express from 'express';
 import TuyAPI from 'tuyapi';
 import net from 'node:net';
+import os from 'node:os';
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
@@ -8,11 +9,25 @@ import { createLocalIr } from './irLocal.js';
 import * as sound from './soundPlayer.js';
 import * as spotify from './spotify.js';
 import * as lendas from './lendas.js';
-import * as lock from './tuyaCloud.js';
+import * as fechadura from './fechadura.js';
 import { createScenes } from './scenes.js';
+import * as chrono from './chrono.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 5858;
+// Porta do vite (o front). Só serve para imprimir, na subida, o endereço que
+// os outros computadores da rede devem abrir.
+const WEB_PORT = Number(process.env.WEB_PORT) || 5757;
+
+function lanAddresses() {
+  return Object.values(os.networkInterfaces())
+    .flat()
+    .filter((n) => n && n.family === 'IPv4' && !n.internal
+      // 169.254.x.x é interface sem DHCP (Bluetooth, Ethernet desconectada):
+      // ninguém alcança a máquina por ali.
+      && !n.address.startsWith('169.254.'))
+    .map((n) => n.address);
+}
 
 // ════════════════════════════════════════════════════════════════════════════
 //  Tuya (lâmpadas)
@@ -101,6 +116,7 @@ app.get('/api/lamps', (req, res) => {
     name: meta.name,
     connected: device?.isConnected?.() || false,
     on,
+    type: meta.type || 'lamp',
     effect: effect?.type || null
   })));
 });
@@ -122,6 +138,12 @@ async function applyLampSwitch(entry, on) {
   if (!entry?.device) throw new Error('lâmpada não conectada');
   stopEffect(entry);
   const switchDp = entry.meta.switchDp || 20;
+  // Tomada (type "plug") só tem o relé: nela os DPs 21-23 são coeficientes de
+  // calibração da medição de energia, e escrever "white"/brilho ali estragaria.
+  if (entry.meta.type === 'plug') {
+    await entry.device.set({ dps: switchDp, set: !!on });
+    return;
+  }
   const modeDp = entry.meta.modeDp || 21;
   const brightDp = entry.meta.brightnessDp || 22;
   const tempDp = entry.meta.tempDp || 23;
@@ -201,6 +223,7 @@ app.post('/api/lamps/:id/blink', (req, res) => {
 app.post('/api/lamps/:id/flicker', (req, res) => {
   const entry = devices[req.params.id];
   if (!entry?.device) return res.status(404).json({ error: 'lâmpada não conectada' });
+  if (entry.meta.type === 'plug') return res.status(400).json({ error: 'tomada não tem brilho para tremular' });
   stopEffect(entry);
   const dp = entry.meta.switchDp || 20;
   const brightDp = entry.meta.brightnessDp || 22;
@@ -597,35 +620,40 @@ function stopBlasterEffect(b) {
   if (b) b.effect = null;
 }
 
+// Pisca um ou mais aparelhos do MESMO blaster juntos: cada tick manda o on (ou
+// o off) de todos, em sequência. pairs = [{ on, off }] já com os códigos.
+function startIrBlink(b, pairs, intervalMs) {
+  stopBlasterEffect(b);
+  b.busy = true; // o efeito é dono da conexão; impede o /status de reconectar e brigar
+
+  let on = false;
+  const tick = async () => {
+    on = !on;
+    for (const p of pairs) {
+      try {
+        await b.device.ensureConnected();
+        await b.device.sendCode(on ? p.on : p.off);
+      } catch { /* ignora glitch; próximo tick tenta de novo */ }
+    }
+  };
+  const handle = setInterval(tick, intervalMs);
+  b.effect = { handle, type: 'blink', intervalMs };
+  tick(); // primeiro disparo imediato
+}
+
 app.post('/api/ir-local/blink', (req, res) => {
   const b = getBlaster(res, req.body.blaster);
   if (!b) return;
   const device = String(req.body.device || 'fita-led');
   const intervalMs = Math.max(300, Math.min(10000, Number(req.body.intervalMs) || 800));
-  const store = loadLocalCodes();
-  const onCode = store.devices[device]?.keys?.on;
-  const offCode = store.devices[device]?.keys?.off;
-  if (!onCode || !offCode) {
+  const keys = loadLocalCodes().devices[device]?.keys;
+  if (!keys?.on || !keys?.off) {
     return res.status(404).json({ error: 'aprenda os botões "on" e "off" antes de piscar' });
   }
 
   const wasRunning = !!b.effect; // "Atualizar velocidade" (já piscando) x "Iniciar piscar"
-  stopBlasterEffect(b);
-  b.busy = true; // o efeito é dono da conexão; impede o /status de reconectar e brigar
-
   if (!wasRunning) sound.playAlert(); // som só ao iniciar o piscar, nas caixas configuradas
-
-  let on = false;
-  const tick = async () => {
-    on = !on;
-    try {
-      await b.device.ensureConnected();
-      await b.device.sendCode(on ? onCode : offCode);
-    } catch { /* ignora glitch; próximo tick tenta de novo */ }
-  };
-  const handle = setInterval(tick, intervalMs);
-  b.effect = { handle, type: 'blink', intervalMs };
-  tick(); // primeiro disparo imediato
+  startIrBlink(b, [{ on: keys.on, off: keys.off }], intervalMs);
   res.json({ ok: true, intervalMs });
 });
 
@@ -768,10 +796,34 @@ const SIXLED_DEFAULT_IPS = ['192.168.1.21', '192.168.1.7'];
 const SIXLED_DEFAULT_NAMES = ['Relógio 1 porão', 'Relógio 2 quarto'];
 const SIXLED_DEFAULT_PASSWORD = '123456';
 
+// Últimos IPs dos relógios que o painel (aba Relógio) usou. Os IPs moram no
+// localStorage do navegador do operador, e o visor /tempo roda em OUTRO PC, que
+// não tem esse localStorage: é por aqui que o Start do visor sabe para onde mandar.
+const sixledIpsPath = join(__dirname, 'sixled-ips.json');
+let sixledLastIps = SIXLED_DEFAULT_IPS;
+try {
+  const saved = JSON.parse(readFileSync(sixledIpsPath, 'utf-8'));
+  if (Array.isArray(saved) && saved.length >= 2) sixledLastIps = saved.slice(0, 2);
+} catch { /* sem arquivo: fica no padrão */ }
+
+function rememberSixledIps(ips) {
+  if (ips.join(',') === sixledLastIps.join(',')) return;
+  sixledLastIps = ips;
+  try { writeFileSync(sixledIpsPath, JSON.stringify(ips) + '\n'); } catch { /* só memória */ }
+}
+
+function sixledDevicesFor([ip1, ip2]) {
+  return [
+    { name: SIXLED_DEFAULT_NAMES[0], ip: ip1, password: SIXLED_DEFAULT_PASSWORD },
+    { name: SIXLED_DEFAULT_NAMES[1], ip: ip2, password: SIXLED_DEFAULT_PASSWORD },
+  ];
+}
+
 function parseSixledDevices(req) {
   const raw = (req.query.ips || '').toString();
   const parts = raw.split(',').map(s => s.trim()).filter(Boolean);
-  const [ip1, ip2] = parts.length >= 2 ? parts : SIXLED_DEFAULT_IPS;
+  if (parts.length >= 2) rememberSixledIps(parts.slice(0, 2));
+  const [ip1, ip2] = parts.length >= 2 ? parts : sixledLastIps;
   return [
     { name: SIXLED_DEFAULT_NAMES[0], ip: ip1, password: SIXLED_DEFAULT_PASSWORD },
     { name: SIXLED_DEFAULT_NAMES[1], ip: ip2, password: SIXLED_DEFAULT_PASSWORD },
@@ -1195,46 +1247,90 @@ app.get('/api/lendas/teams', lendasRoute(async () => ({ teams: await lendas.list
 app.post('/api/lendas/ranking', lendasRoute((req) => lendas.saveRanking(req.body || {})));
 
 // ════════════════════════════════════════════════════════════════════════════
-//  FECHADURA CTL20H (via gateway Bluetooth, pela nuvem Tuya) — ver tuyaCloud.js
+//  CRONÔMETRO DO JOGO — ver chrono.js
+// ════════════════════════════════════════════════════════════════════════════
 //
-//  Diferente das lâmpadas e do Smart IR, aqui NÃO tem caminho local: a
-//  fechadura é Bluetooth e só é alcançável pelo gateway + OpenAPI da Tuya.
+//  O tempo vive no servidor para qualquer tela da rede ver o mesmo número: o
+//  visor em /tempo no outro computador, o relógio da nav e a página Relógio
+//  leem todos daqui. Cada comando devolve o estado novo, para a tela reagir
+//  sem esperar a próxima consulta.
 // ════════════════════════════════════════════════════════════════════════════
 
-const lockRoute = (handler) => async (req, res) => {
+app.get('/api/chrono', (req, res) => res.json(chrono.snapshot()));
+
+// Endereço que os outros computadores da rede abrem para ver o tempo. Lido de
+// novo a cada consulta: o DHCP pode trocar o IP com o servidor rodando.
+app.get('/api/network', (req, res) => {
+  const ips = lanAddresses();
+  res.json({ ips, webPort: WEB_PORT, urls: ips.map((ip) => `http://${ip}:${WEB_PORT}/tempo`) });
+});
+
+app.post('/api/chrono/start', (req, res) =>
+  res.json(chrono.start(req.body?.durationMs, req.body?.prepMs)));
+
+// Start do visor /tempo (outro PC da rede): o mesmo que o botão Start da aba
+// Relógio, ou seja, cronômetro do servidor + comando 1 nos relógios físicos.
+app.post('/api/chrono/start-all', async (req, res) => {
+  const snap = chrono.start();
+  const list = sixledDevicesFor(sixledLastIps);
+  await Promise.all(list.map(d => sixledApiGet(d, '/cmd?n=1')));
+  console.log(`[relógio] Start pelo visor da rede (${req.ip}) → ${list.map(d => d.ip).join(', ')}`);
+  res.json(snap);
+});
+
+app.post('/api/chrono/restart', (req, res) =>
+  res.json(chrono.restart(req.body?.durationMs, req.body?.prepMs)));
+
+app.post('/api/chrono/pause', (req, res) => res.json(chrono.pause()));
+
+app.post('/api/chrono/stop', (req, res) => res.json(chrono.stop(req.body?.durationMs)));
+
+app.post('/api/chrono/add', (req, res) => res.json(chrono.add(Number(req.body?.ms) || 0)));
+
+// ════════════════════════════════════════════════════════════════════════════
+//  FECHADURA CTL20H — ver fechadura.js
+// ════════════════════════════════════════════════════════════════════════════
+
+app.get('/api/fechadura', (req, res) => res.json(fechadura.status()));
+
+// Depois que a porta abre: fita de LED e selo piscando juntos (mesmo blaster,
+// até alguém apertar "Parar") e o trovão nas caixas.
+function porticoEffects() {
+  const done = [];
+  const b = irBlasters[DEFAULT_BLASTER];
+  const devices = loadLocalCodes().devices;
+  const fita = devices['fita-led']?.keys;
+  const selo = devices.selo?.keys;
+  const pairs = [];
+  if (fita?.on && fita?.off) pairs.push({ on: fita.on, off: fita.off });
+  if (selo?.['selo-on'] && selo?.['selo-off']) pairs.push({ on: selo['selo-on'], off: selo['selo-off'] });
+  if (b && pairs.length) {
+    startIrBlink(b, pairs, 800);
+    done.push(pairs.length === 2 ? 'fita+selo' : 'fita ou selo (falta código)');
+  }
+  sound.playAlert('trovao.mp3');
+  done.push('trovão');
+  return done;
+}
+
+app.post('/api/fechadura/abrir', async (req, res) => {
   try {
-    res.json(await handler(req));
+    const out = await fechadura.open();
+    out.effects = porticoEffects();
+    res.json(out);
   } catch (err) {
+    console.error('[fechadura] abrir falhou:', err.message);
     res.status(400).json({ error: err.message });
   }
-};
-
-app.get('/api/lock/status', lockRoute(() => lock.status()));
-
-app.get('/api/lock/config', (req, res) => res.json(lock.config()));
-
-app.post('/api/lock/config', lockRoute((req) => lock.setConfig(req.body || {})));
-
-// Abrir a porta é ação física: fica logado com horário para dar rastro,
-// já que a API de registros da Tuya é um serviço assinado à parte.
-app.post('/api/lock/unlock', lockRoute(async () => {
-  console.log(`[fechadura] ABRIR solicitado em ${new Date().toLocaleString('pt-BR')}`);
-  const out = await lock.unlock();
-  console.log(`[fechadura] abertura ${out.ok ? 'confirmada' : 'NÃO confirmada'} pela Tuya`);
-  return out;
-}));
-
-// Não há rota de trancar: a Tuya não expõe esse comando para esta fechadura
-// (só open-door). Quem tranca é o dp automatic_lock, abaixo.
-
-// automatic_lock (trava sozinha) e beep_volume (mute/normal).
-app.post('/api/lock/function', lockRoute((req) =>
-  lock.setFunction(req.body?.code, req.body?.value)));
-
-// ════════════════════════════════════════════════════════════════════════════
+});
 
 const server = app.listen(PORT, () => {
   console.log(`API escutando em http://localhost:${PORT}`);
+  for (const ip of lanAddresses()) {
+    console.log(`Visor do tempo na rede:  http://${ip}:${WEB_PORT}/tempo`);
+  }
+  const lock = fechadura.start();
+  console.log(`[fechadura] nuvem ${lock.cloud ? 'pronta' : 'SEM config'} · LAN ${lock.lan ? 'ligando' : 'SEM config'}`);
 });
 
 server.on('error', (err) => {

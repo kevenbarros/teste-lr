@@ -4,6 +4,8 @@ devices.json
 ir-local.json
 ir-codes-local.json
 sound-config.json
+chrono-state.json
+sixled-ips.json
 spotify-config.json
 lendas-service-account.json
 .env
@@ -11,4 +13,4 @@ lendas-service-account.json
 .DS_Store
 tools/*.csv
 tools/scbeep.exe
-tuya-cloud.json
+fechadura.json

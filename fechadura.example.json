@@ -1,0 +1,10 @@
+{
+  "name": "CTL20H SmartLock",
+  "lockId": "eb0123teegvywbfa",
+  "lockCid": "1cb89f503e29afa9",
+  "gatewayId": "ebcfeb0b3c3d916335odsh",
+  "gatewayKey": "LOCAL_KEY_DO_GATEWAY",
+  "gatewayIp": "192.168.1.16",
+  "gatewayVersion": "3.4",
+  "region": "us"
+}

@@ -3,7 +3,8 @@ import { lampsApi as api } from '../lib/lampsApi.js';
 import '../pages/Lamps.css';
 
 // Card de controle de uma lâmpada Tuya: ligar/desligar, piscar (com intervalo e
-// duração), flicker e parar efeito. Reutilizado nas abas Quarto e Porão.
+// duração), flicker e parar efeito. Reutilizado nas abas Quarto e Porão, e
+// também nas tomadas (type "plug"), que não têm flicker.
 export default function LampCard({ lamp, onChange }) {
   const [busy, setBusy] = useState(false);
   const [blinkMs, setBlinkMs] = useState(500);
@@ -74,9 +75,12 @@ export default function LampCard({ lamp, onChange }) {
         </button>
       </div>
       <div className="lamp-row">
-        <button disabled={busy} onClick={() => run(() => api.flicker(lamp.id))}>
-          Falhando (flicker)
-        </button>
+        {/* Tomada só tem relé: sem brilho, não há como "falhar". */}
+        {lamp.type !== 'plug' && (
+          <button disabled={busy} onClick={() => run(() => api.flicker(lamp.id))}>
+            Falhando (flicker)
+          </button>
+        )}
         <button disabled={busy} onClick={() => run(() => api.stop(lamp.id))}>
           Parar efeito
         </button>

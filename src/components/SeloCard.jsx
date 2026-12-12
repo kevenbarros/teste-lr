@@ -2,54 +2,65 @@ import { useState } from 'react';
 import { irLocalApi } from '../lib/irLocalApi.js';
 import { SELO_DEVICE, SELO_KEYS } from '../lib/useIrLocal.js';
 import '../pages/PlanoB.css';
+import './SeloCard.css';
 
-// Selo do porão: liga/desliga por infravermelho, no MESMO blaster da fita
-// (device próprio "selo", só para separar os códigos). Recebe info/refresh do
-// useIrLocal do porão — o status do Smart IR já aparece no card da fita, então
-// aqui não repete. Botão sem código gravado fica desabilitado.
+// Selo do porão: um switch só, com lâmpada mostrando ligado/desligado. Liga
+// manda selo-on, desliga manda selo-off (mesmo blaster da fita).
+//
+// O estado é OTIMISTA: infravermelho é mão única, o selo não responde se
+// recebeu. A lâmpada mostra o último comando que saiu daqui, não o estado real
+// do aparelho — se alguém mexer no controle físico, ou se o sinal não chegar,
+// a tela fica mentindo até o próximo clique. Por isso recarregar a página
+// volta para "desligado": é o único palpite honesto sem feedback do aparelho.
 export default function SeloCard({ info, refresh }) {
-  const [busy, setBusy] = useState(null);
-  const [msg, setMsg] = useState(null);
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
 
   const learned = info?.devices?.[SELO_DEVICE]?.keys || [];
   const missing = SELO_KEYS.filter((k) => !learned.includes(k.key));
+  const ready = missing.length === 0;
 
-  const press = async ({ key, label }) => {
-    setBusy(key);
-    setMsg(null);
+  const toggle = async () => {
+    const next = !on;
+    setBusy(true);
+    setError(null);
     try {
-      await irLocalApi.send(SELO_DEVICE, key);
-      setMsg(`Comando ${label.toUpperCase()} enviado`);
+      await irLocalApi.send(SELO_DEVICE, next ? 'selo-on' : 'selo-off');
+      setOn(next);
       await refresh();
     } catch (err) {
-      alert(err.message);
+      setError(err.message);
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
   return (
-    <section className="planob-card">
+    <section className="planob-card selo-card">
       <h2>Selo</h2>
-      <div className="planob-row">
-        {SELO_KEYS.map((k) => (
-          <button
-            key={k.key}
-            className={`action ${k.className}`}
-            disabled={!learned.includes(k.key) || !!busy}
-            onClick={() => press(k)}
-          >
-            {busy === k.key ? 'Enviando...' : k.label}
-          </button>
-        ))}
-      </div>
-      {missing.length > 0 && (
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={`Selo ${on ? 'ligado' : 'desligado'}`}
+        className={`selo-switch ${on ? 'on' : 'off'}`}
+        disabled={!ready || busy}
+        onClick={toggle}
+      >
+        <span className="selo-lamp" />
+        <span className="selo-track"><span className="selo-knob" /></span>
+        <span className="selo-state">{busy ? '···' : on ? 'LIGADO' : 'DESLIGADO'}</span>
+      </button>
+
+      {!ready && (
         <p className="planob-hint">
           Falta gravar {missing.map((k) => k.key).join(' e ')} — pare o <code>npm run dev</code> e
           rode <code>node scripts/ir-learn.js {missing[0].key} porao selo</code>.
         </p>
       )}
-      {msg && <div className="planob-ok">{msg}</div>}
+      {error && <div className="planob-error">{error}</div>}
     </section>
   );
 }
