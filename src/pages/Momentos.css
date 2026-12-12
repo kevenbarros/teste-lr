@@ -1,0 +1,180 @@
+/* ─── Botão ★ Momento (nav) ─────────────────────────────────────────────── */
+.mm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid #f1c40f55;
+  background: #1a1a12;
+  color: #f4d03f;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s, color .15s, box-shadow .15s, border-color .15s;
+}
+.mm-btn:hover { background: #f1c40f; color: #1a1400; border-color: #f1c40f; box-shadow: 0 0 14px #f1c40f44; }
+.mm-btn.saving { background: #f1c40f; color: #1a1400; animation: mm-pulse 1s ease-in-out infinite; }
+.mm-btn.error { border-color: #e74c3c; color: #f0857a; background: #2a1414; }
+.mm-btn.offline { opacity: 0.55; }
+.mm-btn-icon { font-size: 0.95rem; line-height: 1; }
+.mm-btn-count {
+  min-width: 1.3rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: #f1c40f;
+  color: #1a1400;
+  font-size: 0.75rem;
+  text-align: center;
+}
+.mm-btn:hover .mm-btn-count, .mm-btn.saving .mm-btn-count { background: #1a1400; color: #f1c40f; }
+@keyframes mm-pulse { 50% { box-shadow: 0 0 18px #f1c40f88; } }
+@media (max-width: 560px) {
+  .mm-btn-label { display: none; }
+  .mm-btn { padding: 0.4rem 0.6rem; }
+}
+
+/* ─── Página ────────────────────────────────────────────────────────────── */
+.mm-page { max-width: 960px; margin: 0 auto; padding: 1rem; }
+.mm-page h1 { margin-bottom: 0.25rem; }
+.mm-h2 { font-size: 1.05rem; color: #8a94a6; margin: 1.75rem 0 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; }
+.mm-muted { color: #8a94a6; }
+.mm-page code { background: #131d31; padding: 0.1rem 0.35rem; border-radius: 6px; color: #81D332; }
+
+.mm-error {
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: #2a1414;
+  border: 1px solid #e74c3c55;
+  color: #f0857a;
+  font-size: 0.88rem;
+}
+
+.mm-card {
+  background: #0f1624;
+  border: 1px solid #1e2d50;
+  border-radius: 14px;
+  padding: 1rem 1.15rem;
+  margin-top: 0.85rem;
+}
+.mm-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.mm-card-head h2 { margin: 0; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.mm-meta { color: #8a94a6; font-size: 0.85rem; margin-top: 0.2rem; }
+
+.mm-pill {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid #2a3f6a;
+  color: #b8c2d4;
+  background: #0d1524;
+  white-space: nowrap;
+}
+.mm-pill.ok { color: #81D332; border-color: #81D33255; }
+.mm-pill.live { color: #f4d03f; border-color: #f1c40f55; }
+.mm-pill.warn { color: #d68910; border-color: #d6891055; }
+.mm-pill.danger { color: #f0857a; border-color: #e74c3c55; }
+
+/* Câmeras */
+.mm-cams { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+.mm-cam {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  background: #0f1624;
+  border: 1px solid #1e2d50;
+  font-size: 0.85rem;
+}
+.mm-cam-name { font-weight: 600; }
+.mm-cam-state { color: #8a94a6; font-size: 0.78rem; }
+.mm-dot { width: 8px; height: 8px; border-radius: 50%; background: #4a4a5a; }
+.mm-cam.gravando .mm-dot { background: #e74c3c; box-shadow: 0 0 8px #e74c3c; }
+.mm-cam.conectando .mm-dot { background: #d68910; }
+.mm-cam.offline { border-color: #e74c3c55; }
+
+/* Clipes */
+.mm-moment { margin-top: 0.9rem; }
+.mm-moment-head { font-size: 0.8rem; color: #8a94a6; font-weight: 700; margin-bottom: 0.4rem; }
+.mm-clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.6rem; }
+.mm-clip { margin: 0; background: #0d1524; border: 1px solid #1e2d50; border-radius: 10px; overflow: hidden; }
+.mm-clip video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+.mm-clip figcaption { display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0.6rem; font-size: 0.8rem; }
+
+.mm-player { display: block; width: 100%; margin-top: 0.85rem; border-radius: 10px; background: #000; max-height: 70vh; }
+
+.mm-progress { height: 6px; margin-top: 0.85rem; background: #131d31; border-radius: 999px; overflow: hidden; }
+.mm-progress > div { height: 100%; background: #f1c40f; transition: width .4s; }
+
+/* Botões */
+.mm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.9rem; }
+.mm-spacer { flex: 1; }
+.mm-primary, .mm-secondary {
+  padding: 0.5rem 1rem;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+}
+.mm-primary { border: none; background: #81D332; color: #0b1220; }
+.mm-primary:hover { background: #93e344; }
+.mm-secondary { border: 1px solid #2a3f6a; background: transparent; color: #b8c2d4; }
+.mm-secondary:hover { background: #16213e; }
+.mm-secondary.danger { color: #f0857a; border-color: #e74c3c55; }
+.mm-secondary.danger:hover { background: #2a1414; }
+.mm-primary:disabled, .mm-secondary:disabled { opacity: 0.5; cursor: default; }
+.mm-link { background: none; border: none; padding: 0; font: inherit; font-size: 0.78rem; cursor: pointer; color: #8a94a6; }
+.mm-link.danger:hover { color: #f0857a; }
+
+/* Modal "Passar para uma equipe" */
+.mm-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(6, 9, 16, 0.72);
+  backdrop-filter: blur(2px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 1rem;
+}
+.mm-modal {
+  width: 100%; max-width: 440px; max-height: 85vh; overflow-y: auto;
+  background: #0f1624; border: 1px solid #1e2d50; border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  padding-bottom: 1rem;
+}
+.mm-modal .mm-error { margin: 0.75rem 1.25rem 0; }
+.mm-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; border-bottom: 1px solid #1e2d50; }
+.mm-modal-head h2 { margin: 0; font-size: 1.1rem; color: #81D332; }
+.mm-close { background: none; border: none; color: #8a94a6; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.mm-team-list { list-style: none; margin: 0; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.mm-team {
+  width: 100%; display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  background: #131d31; border: 1px solid #1e2d50; border-radius: 12px;
+  color: #e0e0e0; font: inherit; cursor: pointer; text-align: left;
+}
+.mm-team:hover { background: #1a2740; border-color: #2e4a80; }
+.mm-team-time { font-family: Consolas, monospace; font-weight: 700; color: #81D332; }
+.mm-team-name { flex: 1; font-weight: 600; }
+.mm-manual { display: flex; gap: 0.5rem; padding: 0 0.75rem; }
+.mm-manual input {
+  flex: 1; min-width: 0;
+  padding: 0.5rem 0.7rem;
+  background: #0d1524; border: 1px solid #2a3f6a; border-radius: 10px;
+  color: #e0e0e0; font: inherit;
+}
+.mm-manual input:focus { outline: none; border-color: #81D332; }
+
+/* Bloco de momentos na tela de sucesso do Finalizar jogo */
+.mm-fj {
+  margin: 0 0 1.25rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 12px;
+  background: #1a1a12;
+  border: 1px solid #f1c40f44;
+  text-align: left;
+}
+.mm-fj p { margin: 0 0 0.6rem !important; color: #f4d03f !important; font-weight: 600; }
+.mm-fj .mm-actions { margin-top: 0; }

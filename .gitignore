@@ -14,3 +14,5 @@ lendas-service-account.json
 tools/*.csv
 tools/scbeep.exe
 fechadura.json
+momentos-config.json
+momentos/

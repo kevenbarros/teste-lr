@@ -6,6 +6,8 @@ import Musica from './pages/Musica.jsx';
 import Config from './pages/Config.jsx';
 import Tempo from './pages/Tempo.jsx';
 import FinalizarJogo from './components/FinalizarJogo.jsx';
+import Momentos from './pages/Momentos.jsx';
+import MomentoButton from './components/MomentoButton.jsx';
 import { useEffect, useState } from 'react';
 import { useChrono, chronoDisplayText } from './lib/localChrono.js';
 
@@ -77,9 +79,11 @@ function Shell() {
         <NavLink to="/quarto" className={navClass}>Quarto</NavLink>
         <NavLink to="/porao" className={navClass}>Porão</NavLink>
         <NavLink to="/musica" className={navClass}>Música</NavLink>
+        <NavLink to="/momentos" className={navClass}>Momentos</NavLink>
         <NavLink to="/config" className={navClass}>Configuração</NavLink>
         <NavAddress />
         <NavChrono />
+        <MomentoButton />
         <FinalizarJogo />
       </nav>
       <main className="shell-main">
@@ -99,6 +103,7 @@ export default function App() {
         <Route path="/quarto" element={<Quarto />} />
         <Route path="/porao" element={<Porao />} />
         <Route path="/musica" element={<Musica />} />
+        <Route path="/momentos" element={<Momentos />} />
         <Route path="/config" element={<Config />} />
         <Route path="*" element={<Relogio />} />
       </Route>

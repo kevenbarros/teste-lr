@@ -12,6 +12,7 @@ import * as lendas from './lendas.js';
 import * as fechadura from './fechadura.js';
 import { createScenes } from './scenes.js';
 import * as chrono from './chrono.js';
+import * as momentos from './momentos.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 5858;
@@ -1324,6 +1325,54 @@ app.post('/api/fechadura/abrir', async (req, res) => {
   }
 });
 
+// ════════════════════════════════════════════════════════════════════════════
+//  MELHORES MOMENTOS (câmeras → clipes → vídeo da equipe) — ver momentos.js
+// ════════════════════════════════════════════════════════════════════════════
+//
+//  Os arquivos saem por /api/momentos/... para passar pelo proxy do vite: o
+//  outro computador da rede assiste e baixa pelo mesmo endereço do painel.
+// ════════════════════════════════════════════════════════════════════════════
+
+const momentosRoute = (handler) => async (req, res) => {
+  try {
+    res.json(await handler(req));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+app.get('/api/momentos', (req, res) => res.json(momentos.status()));
+
+app.post('/api/momentos/capturar', momentosRoute(() => momentos.capture()));
+
+app.post('/api/momentos/atribuir', momentosRoute((req) => momentos.assign(req.body || {})));
+
+app.post('/api/momentos/:id/video', momentosRoute((req) => momentos.render(req.params.id)));
+
+app.delete('/api/momentos/:id', momentosRoute((req) => momentos.remove(req.params.id)));
+
+app.delete('/api/momentos/:id/clips/:clipId', momentosRoute((req) =>
+  momentos.removeClip(req.params.id, req.params.clipId)));
+
+// sendFile atende Range: o player do navegador consegue pular para qualquer ponto.
+app.get('/api/momentos/:id/clips/:clipId/arquivo', (req, res) => {
+  try {
+    res.sendFile(momentos.clipPath(req.params.id, req.params.clipId));
+  } catch (err) {
+    res.status(404).json({ error: err.message });
+  }
+});
+
+app.get('/api/momentos/:id/video', (req, res) => {
+  try {
+    const { file, name } = momentos.videoPath(req.params.id);
+    if (req.query.baixar) res.download(file, name);
+    else res.sendFile(file);
+  } catch (err) {
+    res.status(404).json({ error: err.message });
+  }
+});
+
 const server = app.listen(PORT, () => {
   console.log(`API escutando em http://localhost:${PORT}`);
   for (const ip of lanAddresses()) {
@@ -1331,6 +1380,8 @@ const server = app.listen(PORT, () => {
   }
   const lock = fechadura.start();
   console.log(`[fechadura] nuvem ${lock.cloud ? 'pronta' : 'SEM config'} · LAN ${lock.lan ? 'ligando' : 'SEM config'}`);
+  const mm = momentos.start();
+  console.log(`[momentos] ${mm.configured ? `${mm.cameras} câmera(s) no buffer` : 'SEM config (momentos-config.json)'}`);
 });
 
 server.on('error', (err) => {

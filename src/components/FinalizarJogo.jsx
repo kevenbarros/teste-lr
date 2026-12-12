@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { getChronoSnapshot, pauseChrono } from '../lib/localChrono.js';
 import { buildSixledApi } from '../lib/sixledApi.js';
 import { lendasApi } from '../lib/lendasApi.js';
+import { momentosApi } from '../lib/momentosApi.js';
 import './FinalizarJogo.css';
+import '../pages/Momentos.css';
 
 const DEFAULT_IPS = ['192.168.1.21', '192.168.1.7'];
 
@@ -87,7 +89,21 @@ export default function FinalizarJogo() {
         timeSeconds,
         teamName: selected.customerName || undefined,
       });
-      setDone({ team: selected.customerName || 'Equipe', timeSeconds });
+      // Os momentos gravados no jogo passam a ser desta equipe. Sem câmeras
+      // configuradas (ou servidor de momentos com erro) o ranking segue igual.
+      let momentos = null;
+      try {
+        const r = await momentosApi.assign({
+          sessionId: selected.id,
+          teamName: selected.customerName || 'Equipe',
+          date: selected.date,
+          startTime: selected.startTime,
+          roomName: selected.roomName,
+          timeSeconds,
+        });
+        if (r.moved > 0) momentos = { id: r.id, count: r.total, state: 'idle' };
+      } catch { /* momentos é opcional */ }
+      setDone({ team: selected.customerName || 'Equipe', timeSeconds, momentos });
     } catch (err) {
       setError(err.message || 'Não foi possível salvar no ranking.');
     } finally {
@@ -124,6 +140,10 @@ export default function FinalizarJogo() {
                   <strong>{done.team}</strong> — tempo{' '}
                   <strong>{fmt(done.timeSeconds)}</strong> salvo no ranking.
                 </p>
+                {done.momentos && (
+                  <MomentosDone info={done.momentos}
+                    update={(patch) => setDone((d) => ({ ...d, momentos: { ...d.momentos, ...patch } }))} />
+                )}
                 <button className="fj-primary" onClick={close}>Fechar</button>
               </div>
             ) : selected ? (
@@ -185,6 +205,51 @@ export default function FinalizarJogo() {
         </div>
       )}
     </>
+  );
+}
+
+// Momentos da equipe na tela de sucesso: gerar o vídeo agora ou apagar (o
+// cliente não quis). O vídeo fica na aba Momentos para assistir/baixar.
+function MomentosDone({ info, update }) {
+  const clips = info.count;
+  async function render() {
+    update({ state: 'busy' });
+    try {
+      await momentosApi.render(info.id);
+      update({ state: 'rendering' });
+    } catch (err) {
+      update({ state: 'error', error: err.message });
+    }
+  }
+  async function remove() {
+    if (!confirm('Apagar os momentos gravados desta equipe? Não dá para desfazer.')) return;
+    update({ state: 'busy' });
+    try {
+      await momentosApi.remove(info.id);
+      update({ state: 'removed' });
+    } catch (err) {
+      update({ state: 'error', error: err.message });
+    }
+  }
+
+  return (
+    <div className="mm-fj">
+      {info.state === 'rendering' ? (
+        <p>★ Montando o vídeo — fica pronto na aba Momentos.</p>
+      ) : info.state === 'removed' ? (
+        <p>Momentos apagados.</p>
+      ) : (
+        <>
+          <p>★ {clips} clipe(s) de melhores momentos gravados.</p>
+          {info.state === 'error' && <div className="fj-error" style={{ margin: '0 0 0.6rem' }}>{info.error}</div>}
+          <div className="mm-actions">
+            <button type="button" className="mm-secondary danger" onClick={remove} disabled={info.state === 'busy'}>Apagar</button>
+            <span className="mm-spacer" />
+            <button type="button" className="mm-primary" onClick={render} disabled={info.state === 'busy'}>Gerar vídeo</button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
