@@ -98,6 +98,8 @@ export default function App() {
     <Routes>
       {/* O visor fica fora do shell: tela limpa, sem nav nem controles. */}
       <Route path="/tempo" element={<Tempo />} />
+      {/* Vídeos para outro PC da rede: só os momentos, sem os controles da sala. */}
+      <Route path="/videos" element={<Momentos standalone />} />
       <Route element={<Shell />}>
         <Route path="/relogio" element={<Relogio />} />
         <Route path="/quarto" element={<Quarto />} />

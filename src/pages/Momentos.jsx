@@ -4,13 +4,24 @@ import { lendasApi } from '../lib/lendasApi.js';
 import './Momentos.css';
 
 // Aba Momentos: câmeras, clipes do jogo atual e os vídeos de cada equipe.
-// Aberta em outro computador da rede (http://IP:5757/momentos) serve para
-// assistir e baixar.
-export default function Momentos() {
+// standalone = a página /videos, para outro computador da rede
+// (http://IP:5757/videos): mesma tela, sem a nav com os controles da sala.
+export default function Momentos({ standalone = false }) {
   const { data, error, refresh } = useMomentos();
 
-  if (error && !data) return <div className="mm-page"><div className="mm-error">Servidor fora: {error}</div></div>;
-  if (!data) return <div className="mm-page"><p className="mm-muted">Carregando…</p></div>;
+  useEffect(() => {
+    if (!standalone) return undefined;
+    const old = document.title;
+    document.title = 'Melhores momentos';
+    return () => { document.title = old; };
+  }, [standalone]);
+
+  const page = (children) => (
+    <div className={`mm-page${standalone ? ' standalone' : ''}`}>{children}</div>
+  );
+
+  if (error && !data) return page(<div className="mm-error">Servidor fora: {error}</div>);
+  if (!data) return page(<p className="mm-muted">Carregando…</p>);
   if (!data.configured) {
     return (
       <div className="mm-page">
@@ -24,9 +35,12 @@ export default function Momentos() {
     );
   }
 
-  return (
-    <div className="mm-page">
-      <h1>Melhores momentos</h1>
+  return page(
+    <>
+      <div className="mm-title-row">
+        <h1>Melhores momentos</h1>
+        {!standalone && <NetworkLink />}
+      </div>
       <p className="mm-muted">
         O botão <strong>★ Momento</strong> grava os últimos {data.preSeconds}s (+{data.postSeconds}s depois) de cada câmera.
         No <strong>Finalizar jogo</strong> os clipes vão para a equipe.
@@ -41,7 +55,37 @@ export default function Momentos() {
       {data.games.length === 0
         ? <p className="mm-muted">Nenhuma equipe com momentos ainda.</p>
         : data.games.map((g) => <GameCard key={g.id} game={g} refresh={refresh} />)}
-    </div>
+    </>,
+  );
+}
+
+// Endereço da página /videos para abrir no outro PC. O IP vem do servidor e é
+// relido a cada 30s (DHCP pode trocar). Clicar copia.
+function NetworkLink() {
+  const [url, setUrl] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => fetch('/api/network').then((r) => r.json())
+      .then((d) => { if (alive && d.ips?.length) setUrl(`http://${d.ips[0]}:${d.webPort}/videos`); })
+      .catch(() => {});
+    load();
+    const t = setInterval(load, 30000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+
+  if (!url) return null;
+  const copy = () => navigator.clipboard?.writeText(url).then(() => {
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }).catch(() => {});
+
+  return (
+    <button type="button" className="nav-address mm-net" onClick={copy} title="Abra no outro PC da rede (clique para copiar)">
+      <span className="nav-address-label">{copied ? 'copiado!' : 'vídeos na rede'}</span>
+      <span className="nav-address-url">{url.replace('http://', '')}</span>
+    </button>
   );
 }
 
