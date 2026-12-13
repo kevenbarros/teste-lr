@@ -1315,9 +1315,18 @@ function porticoEffects() {
 }
 
 app.post('/api/fechadura/abrir', async (req, res) => {
+  // Selamento na caixinha (JBL) já no clique — não espera a nuvem da fechadura,
+  // que pode levar segundos. Caixa desligada não impede a porta de abrir.
+  const selamento = sound.playDoorSound()
+    .then((r) => `selamento (${r.device})`)
+    .catch((err) => {
+      console.warn('[fechadura] selamento não tocou:', err.message);
+      return `selamento falhou: ${err.message}`;
+    });
   try {
     const out = await fechadura.open();
     out.effects = porticoEffects();
+    out.effects.push(await selamento);
     res.json(out);
   } catch (err) {
     console.error('[fechadura] abrir falhou:', err.message);
