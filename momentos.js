@@ -113,6 +113,7 @@ async function probe(file) {
   return {
     duration: m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0,
     hasAudio: /Stream #[^\n]*Audio:/.test(out),
+    videoCodec: (out.match(/Stream #[^\n]*Video: (\w+)/) || [])[1] || '',
   };
 }
 
@@ -394,8 +395,11 @@ async function captureCamera(cam, pressAt) {
     const list = join(dir, `${id}.txt`);
     writeFileSync(list, chosen.map((s) => `file '${s.file.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'));
     const file = `${id}.mp4`;
+    // H.265 só toca no iPhone/Safari com a etiqueta hvc1 (o padrão é hev1).
+    const { videoCodec } = await probe(chosen[0].file);
+    const tag = videoCodec === 'hevc' ? ['-tag:v', 'hvc1'] : [];
     try {
-      await runFfmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', join(dir, file)]);
+      await runFfmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', ...tag, '-movflags', '+faststart', join(dir, file)]);
     } finally {
       try { unlinkSync(list); } catch { /* ignore */ }
     }
@@ -650,12 +654,37 @@ export function removeClip(id, clipId) {
   return { ok: true };
 }
 
-// Caminho no disco para servir pela rede (assistir/baixar).
+const safeName = (s) => s.replace(/[<>:"/\\|?*]/g, '');
+
+// Caminho no disco para servir pela rede (assistir/baixar) + nome amigável.
 export function clipPath(id, clipId) {
   assertId(id);
-  const clip = readMeta(id).clips.find((c) => c.id === clipId);
+  const meta = readMeta(id);
+  const clip = meta.clips.find((c) => c.id === clipId);
   if (!clip) throw new Error('Clipe não encontrado.');
-  return join(gameDir(id), 'clips', clip.file);
+  const n = [...new Set(meta.clips.map((c) => c.pressAt))].indexOf(clip.pressAt) + 1;
+  return {
+    file: join(gameDir(id), 'clips', clip.file),
+    name: safeName(`${meta.teamName || 'Momento'} - momento ${n} - ${clip.camName}.mp4`),
+  };
+}
+
+// Uma equipe, só leitura — para a página do QR code (celular do cliente).
+export function game(id) {
+  assertId(id);
+  if (id === PENDING) throw new Error('Jogo não encontrado.');
+  const meta = publicGame(readMeta(id));
+  return {
+    id: meta.id,
+    teamName: meta.teamName,
+    date: meta.date,
+    startTime: meta.startTime,
+    roomName: meta.roomName,
+    timeSeconds: meta.timeSeconds,
+    clips: meta.clips,
+    video: meta.video,
+    title: cfg.title,
+  };
 }
 
 export function videoPath(id) {
@@ -663,8 +692,7 @@ export function videoPath(id) {
   const meta = readMeta(id);
   const file = join(gameDir(id), 'video.mp4');
   if (meta.video?.state !== 'ready' || !existsSync(file)) throw new Error('O vídeo ainda não foi gerado.');
-  const name = `${cfg.title} - ${meta.teamName} - ${fmtDate(meta.date).replace(/\//g, '-')}.mp4`.replace(/[<>:"/\\|?*]/g, '');
-  return { file, name };
+  return { file, name: safeName(`${cfg.title} - ${meta.teamName} - ${fmtDate(meta.date).replace(/\//g, '-')}.mp4`) };
 }
 
 function applyRetention() {

@@ -26,6 +26,9 @@ export const momentosApi = {
   remove: (id) => del(`/api/momentos/${enc(id)}`),
   removeClip: (id, clipId) => del(`/api/momentos/${enc(id)}/clips/${enc(clipId)}`),
   clipUrl: (id, clipId) => `/api/momentos/${enc(id)}/clips/${enc(clipId)}/arquivo`,
+  clipDownloadUrl: (id, clipId) => `/api/momentos/${enc(id)}/clips/${enc(clipId)}/arquivo?baixar=1`,
+  team: (id) => fetch(`/api/momentos/${enc(id)}/equipe`).then(json),
+  qr: (id) => fetch(`/api/momentos/${enc(id)}/qr`).then(json),
   videoUrl: (id, stamp) => `/api/momentos/${enc(id)}/video?v=${stamp || ''}`,
   downloadUrl: (id) => `/api/momentos/${enc(id)}/video?baixar=1`,
 };

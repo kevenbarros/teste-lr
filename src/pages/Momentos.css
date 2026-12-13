@@ -241,6 +241,33 @@
 }
 .mm-manual input:focus { outline: none; border-color: #81D332; }
 
+/* QR code */
+.mm-qr-modal { max-width: 380px; }
+.mm-qr { padding: 1.25rem 1.25rem 0.25rem; text-align: center; }
+.mm-qr-code {
+  width: min(280px, 100%);
+  margin: 0 auto 1rem;
+  padding: 10px;
+  background: #fff;          /* QR precisa de fundo claro para a câmera ler */
+  border-radius: 12px;
+}
+.mm-qr-code svg { display: block; width: 100%; height: auto; }
+.mm-qr p { margin: 0 0 0.35rem; }
+.mm-qr .mm-link { font-family: Consolas, monospace; word-break: break-all; margin-top: 0.5rem; }
+
+/* Página da equipe no celular (/videos/<id>) */
+.eq-page { max-width: 640px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+.eq-head { text-align: center; margin-bottom: 1.25rem; }
+.eq-head h1 { margin: 0.2rem 0 0.3rem; font-size: 1.7rem; }
+.eq-kicker { color: #81D332; font-weight: 700; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.6px; }
+.eq-block { margin-top: 1rem; }
+.eq-video, .eq-clip video { display: block; width: 100%; border-radius: 12px; background: #000; aspect-ratio: 16 / 9; }
+.eq-download { display: block; text-align: center; margin-top: 0.75rem; padding: 0.85rem; font-size: 1rem; }
+.eq-clip { margin: 0 0 1rem; background: #0f1624; border: 1px solid #1e2d50; border-radius: 12px; overflow: hidden; }
+.eq-clip video { border-radius: 0; }
+.eq-clip figcaption { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.55rem 0.75rem; font-size: 0.88rem; }
+.eq-foot { font-size: 0.8rem; text-align: center; margin-top: 1.5rem; }
+
 /* Bloco de momentos na tela de sucesso do Finalizar jogo */
 .mm-fj {
   margin: 0 0 1.25rem;

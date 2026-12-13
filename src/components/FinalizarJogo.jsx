@@ -5,6 +5,7 @@ import { lendasApi } from '../lib/lendasApi.js';
 import { momentosApi } from '../lib/momentosApi.js';
 import './FinalizarJogo.css';
 import '../pages/Momentos.css';
+import { QrModal } from '../pages/Momentos.jsx';
 
 const DEFAULT_IPS = ['192.168.1.21', '192.168.1.7'];
 
@@ -141,7 +142,7 @@ export default function FinalizarJogo() {
                   <strong>{fmt(done.timeSeconds)}</strong> salvo no ranking.
                 </p>
                 {done.momentos && (
-                  <MomentosDone info={done.momentos}
+                  <MomentosDone info={done.momentos} team={done.team}
                     update={(patch) => setDone((d) => ({ ...d, momentos: { ...d.momentos, ...patch } }))} />
                 )}
                 <button className="fj-primary" onClick={close}>Fechar</button>
@@ -210,8 +211,13 @@ export default function FinalizarJogo() {
 
 // Momentos da equipe na tela de sucesso: gerar o vídeo agora ou apagar (o
 // cliente não quis). O vídeo fica na aba Momentos para assistir/baixar.
-function MomentosDone({ info, update }) {
+function MomentosDone({ info, update, team }) {
   const clips = info.count;
+  const [qr, setQr] = useState(false);
+  const qrButton = (
+    <button type="button" className="mm-secondary" onClick={() => setQr(true)}>▦ QR p/ celular</button>
+  );
+  const qrModal = qr && <QrModal game={{ id: info.id, teamName: team }} close={() => setQr(false)} />;
   async function render() {
     update({ state: 'busy' });
     try {
@@ -235,7 +241,10 @@ function MomentosDone({ info, update }) {
   return (
     <div className="mm-fj">
       {info.state === 'rendering' ? (
-        <p>★ Montando o vídeo — fica pronto na aba Momentos.</p>
+        <>
+          <p>★ Montando o vídeo — fica pronto na aba Momentos.</p>
+          <div className="mm-actions">{qrButton}</div>
+        </>
       ) : info.state === 'removed' ? (
         <p>Momentos apagados.</p>
       ) : (
@@ -245,10 +254,12 @@ function MomentosDone({ info, update }) {
           <div className="mm-actions">
             <button type="button" className="mm-secondary danger" onClick={remove} disabled={info.state === 'busy'}>Apagar</button>
             <span className="mm-spacer" />
+            {qrButton}
             <button type="button" className="mm-primary" onClick={render} disabled={info.state === 'busy'}>Gerar vídeo</button>
           </div>
         </>
       )}
+      {qrModal}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import Config from './pages/Config.jsx';
 import Tempo from './pages/Tempo.jsx';
 import FinalizarJogo from './components/FinalizarJogo.jsx';
 import Momentos from './pages/Momentos.jsx';
+import EquipeVideos from './pages/EquipeVideos.jsx';
 import MomentoButton from './components/MomentoButton.jsx';
 import { useEffect, useState } from 'react';
 import { useChrono, chronoDisplayText } from './lib/localChrono.js';
@@ -100,6 +101,8 @@ export default function App() {
       <Route path="/tempo" element={<Tempo />} />
       {/* Vídeos para outro PC da rede: só os momentos, sem os controles da sala. */}
       <Route path="/videos" element={<Momentos standalone />} />
+      {/* O que o QR code abre no celular do cliente: só a equipe, só leitura. */}
+      <Route path="/videos/:id" element={<EquipeVideos />} />
       <Route element={<Shell />}>
         <Route path="/relogio" element={<Relogio />} />
         <Route path="/quarto" element={<Quarto />} />

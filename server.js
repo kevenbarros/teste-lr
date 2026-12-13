@@ -13,6 +13,7 @@ import * as fechadura from './fechadura.js';
 import { createScenes } from './scenes.js';
 import * as chrono from './chrono.js';
 import * as momentos from './momentos.js';
+import QRCode from 'qrcode';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 5858;
@@ -1370,11 +1371,27 @@ app.delete('/api/momentos/:id/clips/:clipId', momentosRoute((req) =>
 // sendFile atende Range: o player do navegador consegue pular para qualquer ponto.
 app.get('/api/momentos/:id/clips/:clipId/arquivo', (req, res) => {
   try {
-    res.sendFile(momentos.clipPath(req.params.id, req.params.clipId));
+    const { file, name } = momentos.clipPath(req.params.id, req.params.clipId);
+    if (req.query.baixar) res.download(file, name);
+    else res.sendFile(file);
   } catch (err) {
     res.status(404).json({ error: err.message });
   }
 });
+
+// Página da equipe para o celular (QR code): só leitura, sem apagar nada.
+app.get('/api/momentos/:id/equipe', momentosRoute((req) => momentos.game(req.params.id)));
+
+// QR code que abre /videos/<id> no celular. Usa o IP desta máquina na rede
+// (lido na hora, o DHCP pode trocar), nunca "localhost".
+app.get('/api/momentos/:id/qr', momentosRoute(async (req) => {
+  momentos.game(req.params.id); // 404 cedo se a equipe não existe
+  const ip = lanAddresses()[0];
+  if (!ip) throw new Error('Este computador não está em nenhuma rede.');
+  const url = `http://${ip}:${WEB_PORT}/videos/${encodeURIComponent(req.params.id)}`;
+  const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+  return { url, svg };
+}));
 
 app.get('/api/momentos/:id/video', (req, res) => {
   try {

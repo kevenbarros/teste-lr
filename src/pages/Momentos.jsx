@@ -246,9 +246,48 @@ const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(
 const fmtDate = (iso) => (iso || '').split('-').reverse().join('/');
 const fmtSize = (b) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
 
+// QR code da página da equipe (/videos/<id>) para o cliente abrir no celular.
+export function QrModal({ game, close }) {
+  const [qr, setQr] = useState(null);
+  const [err, setErr] = useState(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    momentosApi.qr(game.id).then(setQr).catch((e) => setErr(e.message));
+  }, [game.id]);
+
+  const copy = () => navigator.clipboard?.writeText(qr.url).then(() => {
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }).catch(() => {});
+
+  return (
+    <div className="mm-overlay" onClick={close}>
+      <div className="mm-modal mm-qr-modal" onClick={(e) => e.stopPropagation()}>
+        <header className="mm-modal-head">
+          <h2>{game.teamName}</h2>
+          <button type="button" className="mm-close" onClick={close} aria-label="Fechar">×</button>
+        </header>
+        {err && <div className="mm-error">{err}</div>}
+        {qr && (
+          <div className="mm-qr">
+            {/* SVG gerado pelo nosso servidor (pacote qrcode), não vem do usuário. */}
+            <div className="mm-qr-code" dangerouslySetInnerHTML={{ __html: qr.svg }} />
+            <p>Aponte a câmera do celular para baixar o vídeo e os clipes.</p>
+            <p className="mm-muted">O celular precisa estar no Wi-Fi daqui.</p>
+            <button type="button" className="mm-link" onClick={copy}>{copied ? 'copiado!' : qr.url}</button>
+          </div>
+        )}
+        {!qr && !err && <p className="mm-muted mm-qr">Gerando…</p>}
+      </div>
+    </div>
+  );
+}
+
 function GameCard({ game, refresh }) {
   const [watch, setWatch] = useState(false);
   const [showClips, setShowClips] = useState(false);
+  const [showQr, setShowQr] = useState(false);
   const v = game.video || { state: 'none' };
   const n = momentCount(game.clips);
   const working = v.state === 'queued' || v.state === 'rendering';
@@ -291,6 +330,8 @@ function GameCard({ game, refresh }) {
           {showClips ? 'Esconder clipes' : `Clipes (${game.clips.length})`}
         </button>
         <span className="mm-spacer" />
+        <button type="button" className="mm-secondary" onClick={() => setShowQr(true)}
+          title="QR code para o cliente baixar pelo celular">▦ QR</button>
         {v.state === 'ready' && (
           <>
             <button type="button" className="mm-secondary" onClick={() => setWatch((w) => !w)}>
@@ -307,6 +348,7 @@ function GameCard({ game, refresh }) {
       </div>
 
       {showClips && <ClipGrid gameId={game.id} clips={game.clips} refresh={refresh} />}
+      {showQr && <QrModal game={game} close={() => setShowQr(false)} />}
     </section>
   );
 }
