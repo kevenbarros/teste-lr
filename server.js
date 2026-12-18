@@ -1296,7 +1296,7 @@ app.post('/api/chrono/add', (req, res) => res.json(chrono.add(Number(req.body?.m
 app.get('/api/fechadura', (req, res) => res.json(fechadura.status()));
 
 // Depois que a porta abre: fita de LED e selo piscando juntos (mesmo blaster,
-// até alguém apertar "Parar") e o trovão nas caixas.
+// até alguém apertar "Parar"). Os sons (selamento + trovão) já saíram no clique.
 function porticoEffects() {
   const done = [];
   const b = irBlasters[DEFAULT_BLASTER];
@@ -1310,24 +1310,26 @@ function porticoEffects() {
     startIrBlink(b, pairs, 800);
     done.push(pairs.length === 2 ? 'fita+selo' : 'fita ou selo (falta código)');
   }
-  sound.playAlert('trovao.mp3');
-  done.push('trovão');
   return done;
 }
 
 app.post('/api/fechadura/abrir', async (req, res) => {
-  // Selamento na caixinha (JBL) já no clique — não espera a nuvem da fechadura,
-  // que pode levar segundos. Caixa desligada não impede a porta de abrir.
-  const selamento = sound.playDoorSound()
-    .then((r) => `selamento (${r.device})`)
+  // Selamento (JBL) e trovão (alto-falantes do PC) juntos, já no clique — não
+  // esperam a nuvem da fechadura, que pode levar segundos. Caixa desligada não
+  // impede a porta de abrir.
+  const sons = sound.playDoorSounds()
+    .then((r) => Object.entries(r).map(([nome, v]) => {
+      if (v.error) console.warn(`[fechadura] ${nome} não tocou:`, v.error);
+      return v.error ? `${nome} falhou: ${v.error}` : `${nome} (${v.device})`;
+    }))
     .catch((err) => {
-      console.warn('[fechadura] selamento não tocou:', err.message);
-      return `selamento falhou: ${err.message}`;
+      console.warn('[fechadura] sons não tocaram:', err.message);
+      return [`sons falharam: ${err.message}`];
     });
   try {
     const out = await fechadura.open();
     out.effects = porticoEffects();
-    out.effects.push(await selamento);
+    out.effects.push(...await sons);
     res.json(out);
   } catch (err) {
     console.error('[fechadura] abrir falhou:', err.message);

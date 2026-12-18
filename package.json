@@ -15,6 +15,7 @@
     "ir:learn:on": "node scripts/ir-learn.js on",
     "ir:learn:off": "node scripts/ir-learn.js off",
     "lock:check": "node scripts/fechadura-check.js",
+    "lock:medir": "node scripts/fechadura-medir.js",
     "tuya:list": "node scripts/tuya-list.js",
     "gen:beep": "node scripts/gen-beep.js",
     "sound:test": "node -e \"import('./soundPlayer.js').then(m=>m.playAlert())\""

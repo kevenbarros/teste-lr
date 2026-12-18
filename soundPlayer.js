@@ -89,12 +89,16 @@ const chan = (name) => (name === 'phone' ? channels.phone : channels.main);
 let soundVolumes = (cfg.soundVolumes && typeof cfg.soundVolumes === 'object') ? { ...cfg.soundVolumes } : {};
 let soundNames = (cfg.soundNames && typeof cfg.soundNames === 'object') ? { ...cfg.soundNames } : {};
 let alertSound = cfg.alertSound || process.env.ALERT_SOUND || 'trovao.mp3';
-// Som ao abrir a porta (fechadura): numa caixa só. "device" é um pedaço do
-// nome da caixa — o nome completo muda quando ela é pareada de novo.
+// Sons ao abrir a porta (fechadura), juntos e cada um na sua caixa:
+// selamento em "device", trovão em "thunderDevice". Os nomes são pedaços do
+// nome da caixa — o nome completo muda quando ela é pareada de novo, e o
+// "2- " do Windows é ignorado (ver findDevice).
 // volume ausente = o mesmo volume que essa caixa tem nas caixas do 'main'.
 const doorSound = {
   file: 'selamento.mp3',
   device: 'JBL Go 4',
+  thunderFile: 'trovao.mp3',
+  thunderDevice: 'Alto-falantes (High Definition Audio Device)',
   ...(cfg.doorSound && typeof cfg.doorSound === 'object' ? cfg.doorSound : {}),
 };
 
@@ -269,20 +273,36 @@ export function stopAll() {
 // Sons avulsos (playOn): tocam por cima de tudo, sem parar nenhum canal.
 const oneShots = new Set();
 
-// Toca um som UMA vez numa caixa específica, achada por um pedaço do nome
-// (sem diferenciar maiúsculas). Não mexe nos canais: o trovão e a música
-// continuam. Devolve a caixa usada, ou lança erro se ela não estiver ligada.
-export async function playOn(file, deviceMatch, volume) {
+// Acha a caixa por um pedaço do nome, sem diferenciar maiúsculas e ignorando o
+// número que o Windows põe na frente ("(2- High…" vira "(High…"): ele muda
+// quando o aparelho é reinstalado ou pareado de novo.
+const normDev = (s) => String(s || '').toLowerCase().replace(/\(\d+-\s*/g, '(').trim();
+function findDevice(devices, deviceMatch) {
+  const want = normDev(deviceMatch);
+  if (!want) return null;
+  return devices.find((d) => d === deviceMatch)
+    || devices.find((d) => normDev(d).includes(want))
+    || null;
+}
+
+// Volume da caixa: o mesmo que ela já usa nos canais. O volume é do aparelho, e
+// dois valores diferentes ao mesmo tempo brigariam.
+function deviceVolume(name, volume) {
+  if (volume != null) return clampVol(volume);
+  const known = [...channels.main.outputs, ...channels.phone.outputs].find((o) => o.name === name);
+  return known ? known.volume : 50;
+}
+
+// Toca um som UMA vez numa caixa específica, achada por um pedaço do nome.
+// Não mexe nos canais: o trovão e a música continuam. Devolve a caixa usada,
+// ou lança erro se ela não estiver ligada. devices = lista já obtida (opcional).
+export async function playOn(file, deviceMatch, volume, devices) {
   if (!available()) throw new Error('player de som indisponível');
   const wav = resolveSound(file);
   if (!wav) throw new Error(`som não encontrado: ${file}`);
-  const want = String(deviceMatch || '').toLowerCase();
-  const name = (await listDevices()).find((d) => d.toLowerCase().includes(want));
-  if (!want || !name) throw new Error(`caixa "${deviceMatch}" não está conectada`);
-  // Mesmo volume que a caixa já usa no 'main': o volume é do aparelho, e dois
-  // valores diferentes ao mesmo tempo (trovão + este som) brigariam.
-  const known = [...channels.main.outputs, ...channels.phone.outputs].find((o) => o.name === name);
-  const vol = volume != null ? clampVol(volume) : known ? known.volume : 50;
+  const name = findDevice(devices || await listDevices(), deviceMatch);
+  if (!name) throw new Error(`caixa "${deviceMatch}" não está conectada`);
+  const vol = deviceVolume(name, volume);
   const child = spawnCtl(['-Action', 'play', '-Wav', wav, '-Gain', String(gainFor(wav))], [{ name, volume: vol }]);
   oneShots.add(child);
   const done = () => oneShots.delete(child);
@@ -291,9 +311,38 @@ export async function playOn(file, deviceMatch, volume) {
   return { device: name, file: basename(wav), volume: vol };
 }
 
-// Som da abertura da porta, na caixa configurada em doorSound.
-export function playDoorSound() {
-  return playOn(doorSound.file, doorSound.device, doorSound.volume);
+// Sons da abertura da porta, AO MESMO TEMPO e cada um na sua caixa:
+//   selamento → doorSound.device        (JBL Go 4)
+//   trovão    → doorSound.thunderDevice (alto-falantes do PC), rastreado como
+//               o alerta, para o "Parar" cortar.
+// As caixas são listadas uma vez só e os dois processos saem juntos.
+// Devolve { selamento, trovao }: cada um com a caixa usada ou o erro.
+export async function playDoorSounds() {
+  if (!available()) throw new Error('player de som indisponível');
+  const devices = await listDevices();
+  const result = {};
+
+  const thunderWav = resolveSound(doorSound.thunderFile);
+  const thunderName = findDevice(devices, doorSound.thunderDevice);
+  if (!thunderWav) result.trovao = { error: `som não encontrado: ${doorSound.thunderFile}` };
+  else if (!thunderName) result.trovao = { error: `caixa "${doorSound.thunderDevice}" não está conectada` };
+  else {
+    stopAlert();
+    const entry = startPlayback(thunderWav, {
+      outs: [{ name: thunderName, volume: deviceVolume(thunderName, doorSound.thunderVolume) }],
+    });
+    alert = entry;
+    entry.child.on('exit', () => { if (alert === entry) alert = null; });
+    entry.child.on('error', () => { if (alert === entry) alert = null; });
+    result.trovao = { device: thunderName };
+  }
+
+  try {
+    result.selamento = await playOn(doorSound.file, doorSound.device, doorSound.volume, devices);
+  } catch (err) {
+    result.selamento = { error: err.message };
+  }
+  return result;
 }
 
 export function play({ file, loop = false, channel } = {}) {

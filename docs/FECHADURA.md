@@ -4,12 +4,15 @@ Card na aba **Porão**. Um botão: **🔓 Abrir porta**.
 
 ## O que o botão dispara
 
-1. **Abre a porta** (comando na nuvem).
-2. Quando a Tuya aceita o comando, o servidor dispara:
-   - **fita de LED e selo piscando juntos**, de 800 em 800ms. Os dois estão no mesmo Smart IR (porão), então é um efeito só, que alterna `on/off` e `selo-on/selo-off`. Continua até alguém apertar **Parar** no card Piscar.
-   - **trovão** (`trovao.mp3`) nas caixas. O Parar também corta o som.
+1. **No clique**, os dois sons saem juntos, cada um na sua caixa (sem esperar a nuvem):
+   - **selamento** (`selamento.mp3`) só na **JBL Go 4**;
+   - **trovão** (`trovao.mp3`) só nos **Alto-falantes (High Definition Audio Device)** do PC. O Parar corta o trovão.
 
-Se a abertura falhar, nada disso é disparado.
+   As caixas ficam em `doorSound` no `sound-config.json` (`device`, `thunderDevice`; pedaço do nome, o "2- " do Windows é ignorado). Caixa desligada não impede a porta de abrir.
+2. **Abre a porta** (comando na nuvem).
+3. Quando a Tuya aceita o comando, o servidor dispara a **fita de LED e o selo piscando juntos**, de 800 em 800ms. Os dois estão no mesmo Smart IR (porão), então é um efeito só, que alterna `on/off` e `selo-on/selo-off`. Continua até alguém apertar **Parar** no card Piscar.
+
+Se a abertura falhar, o pisca-pisca não é disparado (os sons já tocaram no clique).
 
 ## Como funciona
 
